@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+
+# Datasets and downloaded weights: large, and re-downloadable
+data/
+*.pth
+*.pt
+*.safetensors
+*.ckpt
+
+# OS noise
+.DS_Store
+
+# Run outputs under runs/ are small (JSON, PNG, JPG) and are meant to be committed.
