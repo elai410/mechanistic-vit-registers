@@ -40,6 +40,7 @@ from fbx import (
 from regpatch import (
     Interchange, attention_readout, clamp, pooled_tf, single_site, token_mask, transmitted_fraction,
 )
+from runinfo import run_info
 from stats import equivalence, pigeonhole_bootstrap, variance_components
 
 
@@ -75,7 +76,7 @@ def main():
     torch.manual_seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     amp = args.amp and device == "cuda"
-    R: Dict = {"args": vars(args), "device": device}
+    R: Dict = {"args": vars(args), "device": device, "run": run_info()}     # versions, hardware, git commit
     t_start = time.time()
 
     # ------------------------------------------------------------------ model
