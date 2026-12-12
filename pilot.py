@@ -12,10 +12,17 @@ What it does, in order
   6. READ-OUT: how much attention CLS pays to registers at each depth, and how constant
                the vector it receives from them is
 
-Typical use (Colab T4, about 10 to 15 minutes including downloads):
-    python pilot.py --data ./data --out ./pilot_out
-    python pilot.py --model vit_small_patch14_dinov2.lvd142m --out ./pilot_noreg
-    python pilot.py --model vit_large_patch14_reg4_dinov2.lvd142m --amp --pairs 200 --out ./pilot_L
+Typical use (Colab T4, about 15 minutes for ViT-S including downloads):
+    python pilot.py --data ./data --out runs/pilot_S_reg
+    python pilot.py --model vit_small_patch14_dinov2.lvd142m --out runs/pilot_S_noreg
+    python pilot.py --model vit_large_patch14_reg4_dinov2.lvd142m --amp --pairs 200 --out runs/pilot_L_reg
+
+Screen the images first, without running a model:
+    python pilot.py --sheets-only --out runs/screen
+writes plates.jpg and animals.jpg, every plate and cutout numbered, for --drop-bg and --drop-fg.
+
+Outputs: pilot_results.json (every number printed), pilot_arrays.npz (per-pair values, so
+any interval or comparison can be recomputed) and three figures.
 
 Smoke test without any download (random weights, synthetic blobs; numbers are meaningless):
     python pilot.py --synthetic --out ./pilot_smoke
@@ -61,6 +68,7 @@ def get_args():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--synthetic", action="store_true", help="random weights + synthetic images, for a smoke test")
     ap.add_argument("--random-weights", action="store_true", help="real images but random weights, to test the data path offline")
+    ap.add_argument("--sheets-only", action="store_true", help="build the image set, write the screening sheets and stop; no model is run")
     return ap.parse_args()
 
 
@@ -79,6 +87,43 @@ def main():
     R: Dict = {"args": vars(args), "device": device, "run": run_info()}     # versions, hardware, git commit
     t_start = time.time()
 
+    # ------------------------------------------------------------------ data
+    if args.synthetic:
+        data = synthetic_fbx(F=8, B=6, seed=args.seed, device=device)
+        args.pairs, args.batch = min(args.pairs, 8), min(args.batch, 8)
+    else:
+        fgs = load_pet_foregrounds(args.data, split="test", per_breed=args.fg_per_breed, seed=args.seed)
+        if args.bg_dir:
+            bg_rgb, bg_scene, bg_uid = load_folder_backgrounds(args.bg_dir, per_scene=args.bg_per_scene, seed=args.seed)
+        else:
+            bg_rgb, bg_scene, bg_uid = load_places_backgrounds(args.data, DEFAULT_SCENES, per_scene=args.bg_per_scene, seed=args.seed)
+        data = FBX(fgs, bg_rgb, bg_scene, bg_uid, device=device)
+        # Screening sheets: every plate on its own, and every cutout on plate 0, each numbered.
+        # The numbers stay the same from run to run as long as --seed, --fg-per-breed and
+        # --bg-per-scene do, so they can be passed back through --drop-bg and --drop-fg.
+        save_labeled_sheet(os.path.join(args.out, "plates.jpg"), data.bg_rgb,
+                           [f"b{i} {str(u).rsplit('.', 1)[0]}" for i, u in enumerate(bg_uid)], tile=224)
+        save_labeled_sheet(os.path.join(args.out, "animals.jpg"),
+                           data.images(np.arange(data.F), np.zeros(data.F, dtype=int), normalize=False),
+                           [f"f{i} {f.uid}" for i, f in enumerate(fgs)], tile=224)
+        if args.drop_bg or args.drop_fg:
+            kb = [i for i in range(len(bg_uid)) if i not in set(args.drop_bg)]
+            kf = [i for i in range(len(fgs)) if i not in set(args.drop_fg)]
+            print(f"left out {len(fgs) - len(kf)} cutouts and {len(bg_uid) - len(kb)} plates on request")
+            data = FBX([fgs[i] for i in kf], bg_rgb[kb], [bg_scene[i] for i in kb], [bg_uid[i] for i in kb], device=device)
+    data.contact_sheet(os.path.join(args.out, "contact_sheet.jpg"))
+    n_cat, n_dog = int((data.species == 0).sum()), int((data.species == 1).sum())
+    print(f"FBX: {data.F} foregrounds ({n_cat} cats, {n_dog} dogs) x {data.B} backgrounds = {data.F * data.B} images")
+    R["fbx"] = {"F": data.F, "B": data.B, "cats": n_cat, "dogs": n_dog,
+                "fg_uid": [f.uid for f in data.fgs], "bg_uid": list(data.bg_uid),     # exactly which images were used
+                "fg_interior_patches_mean": float(data.fg_interior.sum(1).float().mean()),
+                "bg_pure_patches_mean": float(data.bg_pure.sum(1).float().mean())}
+
+    if args.sheets_only:
+        made = "contact_sheet.jpg" if args.synthetic else "plates.jpg, animals.jpg and contact_sheet.jpg"
+        print(f"sheets only: wrote {made} to {args.out}. No model was run.")
+        return
+
     # ------------------------------------------------------------------ model
     untrained = args.synthetic or args.random_weights
     name = args.model.split(".")[0] if untrained else args.model
@@ -96,38 +141,6 @@ def main():
     def fwd(fn, *a, **k):
         with torch.autocast("cuda", dtype=torch.float16, enabled=amp):
             return fn(*a, **k)
-
-    # ------------------------------------------------------------------ data
-    if args.synthetic:
-        data = synthetic_fbx(F=8, B=6, seed=args.seed, device=device)
-        args.pairs, args.batch = min(args.pairs, 8), min(args.batch, 8)
-    else:
-        fgs = load_pet_foregrounds(args.data, split="test", per_breed=args.fg_per_breed, seed=args.seed)
-        if args.bg_dir:
-            bg_rgb, bg_scene, bg_uid = load_folder_backgrounds(args.bg_dir, per_scene=args.bg_per_scene, seed=args.seed)
-        else:
-            bg_rgb, bg_scene, bg_uid = load_places_backgrounds(args.data, DEFAULT_SCENES, per_scene=args.bg_per_scene, seed=args.seed)
-        data = FBX(fgs, bg_rgb, bg_scene, bg_uid, device=device)
-        # Screening sheets: every plate on its own, and every cutout on plate 0, each numbered.
-        # The numbers stay the same from run to run as long as --seed, --fg-per-breed and
-        # --bg-per-scene do, so they can be passed back through --drop-bg and --drop-fg.
-        save_labeled_sheet(os.path.join(args.out, "plates.jpg"), data.bg_rgb,
-                           [f"b{i} {str(u).rsplit('.', 1)[0]}" for i, u in enumerate(bg_uid)])
-        save_labeled_sheet(os.path.join(args.out, "animals.jpg"),
-                           data.images(np.arange(data.F), np.zeros(data.F, dtype=int), normalize=False),
-                           [f"f{i} {f.uid}" for i, f in enumerate(fgs)])
-        if args.drop_bg or args.drop_fg:
-            kb = [i for i in range(len(bg_uid)) if i not in set(args.drop_bg)]
-            kf = [i for i in range(len(fgs)) if i not in set(args.drop_fg)]
-            print(f"left out {len(fgs) - len(kf)} cutouts and {len(bg_uid) - len(kb)} plates on request")
-            data = FBX([fgs[i] for i in kf], bg_rgb[kb], [bg_scene[i] for i in kb], [bg_uid[i] for i in kb], device=device)
-    data.contact_sheet(os.path.join(args.out, "contact_sheet.jpg"))
-    n_cat, n_dog = int((data.species == 0).sum()), int((data.species == 1).sum())
-    print(f"FBX: {data.F} foregrounds ({n_cat} cats, {n_dog} dogs) x {data.B} backgrounds = {data.F * data.B} images")
-    R["fbx"] = {"F": data.F, "B": data.B, "cats": n_cat, "dogs": n_dog,
-                "fg_uid": [f.uid for f in data.fgs], "bg_uid": list(data.bg_uid),     # exactly which images were used
-                "fg_interior_patches_mean": float(data.fg_interior.sum(1).float().mean()),
-                "bg_pure_patches_mean": float(data.bg_pure.sum(1).float().mean())}
 
     # ------------------------------------------------------------------ throughput
     xb = data.images(np.zeros(32, dtype=int), np.zeros(32, dtype=int))
@@ -193,14 +206,17 @@ def main():
     for gi, g in enumerate(group_names):
         for s in sites:
             vc = variance_components(summ[:, s, gi].reshape(data.F, data.B, D).numpy())
-            stored[g].append({"site": s, "const_frac": vc["const_frac"], "fg": vc["fg"], "bg": vc["bg"], "inter": vc["inter"]})
+            stored[g].append({"site": s, "const_frac": vc["const_frac"], "fg": vc["fg"], "bg": vc["bg"], "inter": vc["inter"],
+                              "var_fg": vc["var_fg"], "var_bg": vc["var_bg"], "var_int": vc["var_int"], "mean_energy": vc["mean_energy"]})
     # per-site dataset mean of every register, used by the mean-replacement control below
     reg_mean = summ[:, :, 1:1 + lay.n_reg].mean(0) if lay.n_reg else None       # (L + 1, n_reg, D)
     R["stored"] = stored
     print("\nSTORED  (const = share of the token that is identical in every image; fg/bg/inter = split of the rest)")
+    shown = sorted({len(sites) * 2 // 3, len(sites) - 2, len(sites) - 1})      # two thirds of the way in, the last block's input, the output
     for g in group_names:
-        row = stored[g][len(sites) * 2 // 3]
-        print(f"  {g:11s} site {row['site']:2d}:  const {row['const_frac']:.3f}   fg {row['fg']:.2f}  bg {row['bg']:.2f}  inter {row['inter']:.2f}")
+        print(f"  {g:11s}" + "".join(
+            f"   site {stored[g][i]['site']:2d}: const {stored[g][i]['const_frac']:.3f}  fg {stored[g][i]['fg']:.2f} bg {stored[g][i]['bg']:.2f} inter {stored[g][i]['inter']:.2f}"
+            for i in shown))
 
     # ------------------------------------------------------------------ 4. USED
     donor_types = {
@@ -208,6 +224,7 @@ def main():
         "swap_scene": data.pairs_delta_bg(args.pairs, seed=args.seed + 2),      # same animal, other scene
     }
     used: Dict = {}
+    arrays: Dict[str, np.ndarray] = {"sites": np.asarray(sites)}       # per-pair values, saved so intervals can be recomputed
     for dname, pr in donor_types.items():
         if dname == "swap_object":
             same = data.common_bg(pr["f_rec"], pr["f_don"])          # pixel-identical background positions
@@ -223,6 +240,8 @@ def main():
             # transfer from the donor; its spread tells you how small a real effect you can detect.
             groups["reg_sham"] = dict(reg=True)
         sham = data.pairs_delta_both(args.pairs, seed=args.seed + 3)
+        # The sham image brings its own animal and plate, so its rows resample those too.
+        ids_sham = ids + [("fg", sham["f_don"]), ("bg", sham["b_don"])]
         acc = {(g, mode, s): {"num": [], "den": [], "off": [], "num_reg": [], "den_reg": [], "num_ext": [], "den_ext": []}
                for g in groups for mode in ("single", "clamp") for s in sites}
 
@@ -265,15 +284,33 @@ def main():
                             a["num_reg"].append(mr["num"].cpu()); a["den_reg"].append(mr["den"].cpu())
                             a["num_ext"].append(me["num"].cpu()); a["den_ext"].append(me["den"].cpu())
         used[dname] = {}
+        cat = lambda a, k: torch.cat(a[k]).numpy()
         for (g, mode, s), a in acc.items():
-            num, den, off = torch.cat(a["num"]).numpy(), torch.cat(a["den"]).numpy(), torch.cat(a["off"]).numpy()
-            ci = pigeonhole_bootstrap(num, den, ids, n_boot=400, level=0.90, seed=args.seed)
+            num, den, off = cat(a, "num"), cat(a, "den"), cat(a, "off")
+            ci = pigeonhole_bootstrap(num, den, ids_sham if g == "reg_sham" else ids, n_boot=400, level=0.90, seed=args.seed)
             row = {"site": s, "tf": ci["estimate"], "lo90": ci["lo"], "hi90": ci["hi"], "off": float(off.mean()),
                    "verdict": equivalence(ci["lo"], ci["hi"], 0.02, used=0.05)}
             if lay.n_reg:
                 row["tf_final_registers"] = pooled_tf(torch.cat(a["num_reg"]), torch.cat(a["den_reg"]))
                 row["tf_external_reader"] = pooled_tf(torch.cat(a["num_ext"]), torch.cat(a["den_ext"]))
+            if g == "reg":
+                # Registers from the real donor against registers from an unrelated image, on the
+                # same pairs. Above zero means the donor's own content was carried over.
+                d = pigeonhole_bootstrap(num - cat(acc[("reg_sham", mode, s)], "num"), den, ids_sham, n_boot=400, level=0.90, seed=args.seed)
+                row["tf_minus_sham"], row["minus_sham_lo90"], row["minus_sham_hi90"] = d["estimate"], d["lo"], d["hi"]
             used[dname].setdefault(g, {}).setdefault(mode, []).append(row)
+        for k in ("f_rec", "b_rec", "f_don", "b_don"):
+            arrays[f"{dname}/{k}"] = np.asarray(pr[k])
+        arrays[f"{dname}/f_sham"], arrays[f"{dname}/b_sham"] = np.asarray(sham["f_don"]), np.asarray(sham["b_don"])
+        arrays[f"{dname}/den"] = cat(acc[("cls", "single", sites[0])], "den")           # the same for every group, mode and site
+        if lay.n_reg:
+            arrays[f"{dname}/den_final_registers"] = cat(acc[("reg", "single", sites[0])], "den_reg")
+        for g in groups:
+            for mode in ("single", "clamp"):
+                arrays[f"{dname}/{g}/{mode}/num"] = np.stack([cat(acc[(g, mode, s)], "num") for s in sites])      # (sites, pairs)
+                arrays[f"{dname}/{g}/{mode}/off"] = np.stack([cat(acc[(g, mode, s)], "off") for s in sites])
+                if lay.n_reg:
+                    arrays[f"{dname}/{g}/{mode}/num_final_registers"] = np.stack([cat(acc[(g, mode, s)], "num_reg") for s in sites])
         print(f"\nUSED  donor = {dname}  (transmitted fraction, pooled over {args.pairs} pairs; 0 none, 1 all)")
         print("  site  " + "".join(f"{g + '/' + m:>18s}" for g in groups for m in ("single", "clamp")) + f"{'sum(single)':>14s}")
         real = [g for g in groups if g != "reg_sham"]                 # these partition the token sequence
@@ -288,6 +325,10 @@ def main():
             print("  swap changed what the registers hold and the output did not follow.")
             print("   " + "  ".join(f"s{r1['site']}: {r1['tf_final_registers']:.2f}/{r2['tf_final_registers']:.2f}"
                                     for r1, r2 in zip(used[dname]["reg"]["single"], used[dname]["reg"]["clamp"])))
+            print("  registers minus sham, clamped, with 90% interval. Above zero means the donor's own register content")
+            print("  reached the output, beyond what swapping in any other image's registers does.")
+            print("   " + "  ".join(f"s{r['site']}: {r['tf_minus_sham']:+.3f} [{r['minus_sham_lo90']:+.3f}, {r['minus_sham_hi90']:+.3f}]"
+                                    for r in used[dname]["reg"]["clamp"]))
     R["used"] = used
 
     # ------------------------------------------------------------------ 5. REPLICATION (every-depth register replacement)
@@ -370,6 +411,7 @@ def main():
     R["minutes"] = (time.time() - t_start) / 60
     with open(os.path.join(args.out, "pilot_results.json"), "w") as fh:
         json.dump(R, fh, indent=1, default=float)
+    np.savez_compressed(os.path.join(args.out, "pilot_arrays.npz"), **arrays)
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -387,8 +429,10 @@ def main():
                             "k--", lw=1, label="final registers (control)")
                 ax.axhline(0, color="k", lw=0.5); ax.axhline(1, color="k", lw=0.5, ls=":")
                 ax.set_title(f"{dname}: {mode}"); ax.set_xlabel("site (depth)")
-            axes[0].set_ylabel("transmitted fraction"); axes[1].legend(frameon=False)
-            fig.tight_layout(); fig.savefig(os.path.join(args.out, f"used_{dname}.png"), dpi=150); plt.close(fig)
+            axes[0].set_ylabel("transmitted fraction")
+            handles, labels = axes[1].get_legend_handles_labels()
+            fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False, fontsize=8)
+            fig.tight_layout(rect=(0, 0.07, 1, 1)); fig.savefig(os.path.join(args.out, f"used_{dname}.png"), dpi=150); plt.close(fig)
         fig, axes = plt.subplots(1, len(group_names), figsize=(2.6 * len(group_names), 3.2), sharey=True)
         for ax, g in zip(np.atleast_1d(axes), group_names):
             xs = [r["site"] for r in stored[g]]

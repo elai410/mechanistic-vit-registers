@@ -9,21 +9,19 @@ Inference only: nothing is trained except one logistic-regression probe.
 | `fbx.py` | The stimuli. Cuts animals out of Oxford-IIIT Pet with the trimaps, pastes them at a fixed place and scale onto Places365 scenes, and labels each 14 px patch as object interior, pure background or boundary. |
 | `stats.py` | Variance partition for the crossed design, a bootstrap that resamples animals and backgrounds (not pairs), and a verdict fixed in advance: "negligible" (90% interval inside 0.02 of zero), "used" (wholly beyond 0.05), "present" (wholly beyond 0.02 but not beyond 0.05) or "inconclusive". |
 | `test_sanity.py` | 41 invariants that must hold for any weights. Run it before trusting any number. |
-| `pilot.py` | The whole study in miniature: stored, used, replication, read-out. Writes `pilot_results.json` and three figures. |
+| `pilot.py` | The whole study in miniature: stored, used, replication, read-out. Writes `pilot_results.json`, `pilot_arrays.npz` (per-pair values) and three figures. |
 
 ## Status: what was and was not verified
 
-Verified on a CPU with **random weights** and **synthetic images**:
-all 41 invariants pass on the timm DINOv2 architectures with and without registers
-(timm 1.0.31, torch 2.15), and `pilot.py --synthetic` runs end to end.
+**On pretrained weights (Tesla T4, 2026-12-12):** all 41 invariants pass on DINOv2 ViT-S/14
+with and without registers, and the pilot ran end to end on ViT-S/14 with registers. Its
+output is in `runs/unscreened/pilot_S_reg`. That run used every plate and cutout, before
+screening.
 
-**Also verified offline:** the Pet cutout loader, run against torchvision's real
-`OxfordIIITPet` class on a stand-in folder in the official layout, and the full `pilot.py`
-real-image path with random weights (`--random-weights --bg-dir`).
+**Offline only, with random weights:** everything added after that run: the comparison of
+registers against the sham, the per-pair arrays and `--sheets-only`.
 
-**Not verified:** anything that needs the real DINOv2 weights, the real pet photos, the
-Places365 download, or a GPU. `load_places_backgrounds` is written against the torchvision
-source but has never been executed. The first two commands below close that gap.
+**Not yet run:** ViT-B and ViT-L, the models without registers, and half precision (`--amp`).
 
 ## Run it (Colab with a T4 is enough)
 
@@ -31,29 +29,37 @@ source but has never been executed. The first two commands below close that gap.
 git clone https://github.com/elai410/mechanistic-vit-registers
 cd mechanistic-vit-registers
 pip install -r requirements.txt
-python test_sanity.py --pretrained          # 1. invariants on the real weights
-python pilot.py --data ./data --out runs/pilot_S_reg                                   # 2. ViT-S/14 with registers
-python pilot.py --model vit_small_patch14_dinov2.lvd142m --out runs/pilot_S_noreg      # 3. ViT-S/14 without
-python pilot.py --model vit_large_patch14_reg4_dinov2.lvd142m --amp --pairs 200 --site-step 2 --out runs/pilot_L_reg
-python pilot.py --model vit_large_patch14_dinov2.lvd142m      --amp --pairs 200 --site-step 2 --out runs/pilot_L_noreg
+python test_sanity.py --pretrained          # invariants on the real weights
 ```
 
-The first command should end with `41 of 41 checks passed`. If a check fails, stop:
-a hook or a mask is wrong and no number downstream can be trusted.
+This should end with `41 of 41 checks passed`. If a check fails, stop: a hook or a mask is
+wrong and no number downstream can be trusted.
 
-The first run downloads Oxford-IIIT Pet (about 0.8 GB) and the Places365 validation set at
-256 px (about 0.5 GB). Then **open `plates.jpg` and `animals.jpg`** in the output folder.
-Every background plate and every animal cutout is shown once, with a number. Leave out any
-plate that shows an animal or a person, and any cutout with a bad outline, by rerunning
-with their numbers:
+**Screen the images before any run that counts.** The next command downloads Oxford-IIIT Pet
+(about 0.8 GB) and the Places365 validation set at 256 px (about 0.5 GB), then writes
+`plates.jpg` and `animals.jpg` without loading a model. Every background plate and every
+animal cutout is shown once, with a number:
 
 ```bash
-python pilot.py --out runs/pilot_S_reg --drop-bg 3 11 --drop-fg 5
+python pilot.py --sheets-only --fg-per-breed 2 --bg-per-scene 4 --out runs/screen
 ```
 
-Use the same `--drop-bg` and `--drop-fg` lists for every model, so all models see the same
-images. `contact_sheet.jpg` shows a corner of the final grid, and `pilot_results.json`
-records the file names that were used.
+Leave out any plate that shows an animal or a person, and any cutout with a hole or a bad
+outline, by passing their numbers to every later run. The numbers stay valid as long as
+`--seed`, `--fg-per-breed` and `--bg-per-scene` stay the same. Use the same lists for every
+model, so all models see the same images:
+
+```bash
+SET="--fg-per-breed 2 --bg-per-scene 4 --drop-bg 3 11 --drop-fg 5"      # example numbers
+python pilot.py $SET --out runs/pilot_S_reg                                               # ViT-S/14 with registers
+python pilot.py $SET --model vit_small_patch14_dinov2.lvd142m --out runs/pilot_S_noreg    # ViT-S/14 without
+python pilot.py $SET --model vit_large_patch14_reg4_dinov2.lvd142m --amp --pairs 200 --site-step 2 --out runs/pilot_L_reg
+python pilot.py $SET --model vit_large_patch14_dinov2.lvd142m      --amp --pairs 200 --site-step 2 --out runs/pilot_L_noreg
+```
+
+`contact_sheet.jpg` shows a corner of the final grid, and `pilot_results.json` records the
+file names that were used. The three sheets are made of dataset photos and are not kept in
+the repository.
 
 If the Places server is slow, pass your own plates with `--bg-dir plates/`, where `plates/`
 holds one sub-folder per scene category (for example `plates/kitchen/*.jpg`).
@@ -84,7 +90,10 @@ other scene category. So the first measures object information, the second scene
 - `pix_diff/single` at site 0 is exactly 1.000 and `pix_same/single` at site 0 is exactly 0.000.
 - `reg` at site 0 is exactly 0.000. Registers start as the same learned vectors in every image.
 - `cls/single` at the last site is exactly 1.000.
-- `reg_sham` hovers around 0. Its spread is the detection floor.
+- `reg_sham` shows what swapping in the registers of an unrelated image does. On scene
+  swaps it is not zero: taking the recipient's own registers away already moves the output
+  part of the way along the axis. The line `registers minus sham` under the table is the
+  part that belongs to the donor's content, with its interval.
 - The positive-control line under each table reads exactly 1.00 at the last site. It reports
   how far the final registers themselves moved toward the donor's after the `reg` swap.
 
@@ -92,9 +101,10 @@ other scene category. So the first measures object information, the second scene
 
 1. *Stored.* Is a register mostly constant (`const` near 1)? Of the part that varies, how
    much follows the animal (`fg`) and how much the scene (`bg`)?
-2. *Used.* Is `reg` under 0.02 at every site, single and clamped? Does the positive-control
-   line show large numbers for the same swaps? Registers that moved most of the way to the
-   donor's while the output stayed put is what "stored but not used" looks like.
+2. *Used.* Is `reg` under 0.02 at every site, single and clamped? Is `registers minus sham`
+   above zero? Does the positive-control line show large numbers for the same swaps?
+   Registers that moved most of the way to the donor's while the output stayed put is what
+   "stored but not used" looks like.
 3. *Lazy aggregation.* In `swap_object`, is `pix_same` above zero at middle sites? Those
    positions show the same pixels in both images, so anything they transmit is object
    information that leaked into background positions. Compare with and without registers,

@@ -6,13 +6,16 @@ are overwritten, and two linear heads trained on clean features (cat versus dog,
 breeds) are read from the final CLS token.
 
 Conditions
-  clean       nothing is changed
-  own_reg     registers overwritten with their own values; must equal clean exactly
-  zero_reg    registers set to zero
-  mean_reg    each register set to its mean over a calibration set, per site
-  noise_reg   Gaussian noise with that mean and the matching per-dimension spread
-  other_reg   registers taken from a photo of the other species, the same donor at every site
-  mean_cls    reference: the CLS token held at its calibration mean; its content should matter
+  clean        nothing is changed
+  own_reg      registers overwritten with their own values; must equal clean exactly
+  zero_reg     registers set to zero
+  mean_reg     each register set to its mean over a calibration set, per site
+  noise_reg    Gaussian noise with that mean and the matching per-dimension spread
+  other_reg    registers taken from a photo of the other species, the same donor at every site
+  mean_cls     reference: the CLS token held at its calibration mean, the same test applied
+               to the token the answer is read from
+  other_patch  positive control: every patch token taken from the donor photo; the answers
+               should follow the donor, which shows the test can see a token that matters
 
 The design follows Parodi et al. (2026, arXiv:2604.14433) in spirit: the same family of
 replacements, applied at every block, read from frozen features. It is not a reproduction.
@@ -22,7 +25,8 @@ BASELINE.md lists the differences.
 Two evaluation sets
   natural     Oxford-IIIT Pet test photos (heads and calibration use the trainval split)
   composites  test-split animal cutouts pasted on scene plates, the images the main
-              experiments use (same heads)
+              experiments use (same heads; calibration on composites of trainval cutouts on
+              the same plates, so the mean and the noise come from the same kind of image)
 
 Typical use
     python baseline.py --out runs/baseline_S_reg
@@ -51,8 +55,7 @@ from regpatch import Interchange, clamp, merge_plans, single_site, token_mask, t
 from runinfo import run_info
 from stats import equivalence, pigeonhole_bootstrap
 
-REGISTER_CONDITIONS = ["own_reg", "zero_reg", "mean_reg", "noise_reg", "other_reg"]
-PER_IMAGE_KEYS = ["correct_sp", "correct_br", "pred_sp", "pred_br", "margin", "cos", "shift"]
+DONOR_CONDITIONS = ["other_reg", "other_patch"]                 # conditions that copy tokens from the donor image
 VERDICT = {"negligible": "flat", "present": "changed", "inconclusive": "inconclusive"}
 
 
@@ -89,7 +92,8 @@ class PetPhotos(torch.utils.data.Dataset):
     """Oxford-IIIT Pet photos prepared the usual way: resize to 256, center crop 224, normalize.
 
     With ``donors=True`` every photo is paired once, with a fixed seed, with a photo of the
-    other species. That second photo is the source of the 'other_reg' registers.
+    other species. That second photo is the source of the 'other_reg' registers and of the
+    'other_patch' patch tokens.
     """
 
     def __init__(self, root: str, split: str, per_breed: int = 0, seed: int = 0, donors: bool = False, download: bool = True):
@@ -161,15 +165,57 @@ class Heads:
         self._br_classes = torch.as_tensor(br.classes_, device=device)
         self.device = device
 
-    def metrics(self, z: torch.Tensor, species: np.ndarray, breed: np.ndarray) -> Dict[str, torch.Tensor]:
+    def _scores(self, z: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         x = (z - self._mu) / self._sd
         d = x @ self._w_sp + self._b_sp                                       # log-odds of classes_[1]
         pred_sp = self._sp_classes[(d > 0).long()]
         pred_br = self._br_classes[(x @ self._W_br.T + self._b_br).argmax(-1)]
+        return d, pred_sp, pred_br
+
+    def predict(self, z: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Predicted species and breed for embeddings z."""
+        _, pred_sp, pred_br = self._scores(z)
+        return pred_sp, pred_br
+
+    def metrics(self, z: torch.Tensor, species: np.ndarray, breed: np.ndarray) -> Dict[str, torch.Tensor]:
+        d, pred_sp, pred_br = self._scores(z)
         y_sp = torch.as_tensor(species, device=self.device)
         y_br = torch.as_tensor(breed, device=self.device)
         margin = torch.where(y_sp == self._sp_classes[1], d, -d)              # logit of the true species minus the other
         return {"correct_sp": pred_sp == y_sp, "correct_br": pred_br == y_br, "pred_sp": pred_sp, "pred_br": pred_br, "margin": margin}
+
+
+# --------------------------------------------------------------------------------------
+# Calibration statistics
+# --------------------------------------------------------------------------------------
+class Moments:
+    """Running mean and per-dimension spread of CLS and the registers at the input of each block.
+
+    The mean feeds 'mean_reg' and 'mean_cls', the mean and spread feed 'noise_reg'. They are
+    taken from images of the same kind as the ones being tested, and never from those images.
+    """
+
+    def __init__(self, sites: Sequence[int], n_prefix: int, D: int):
+        self.s1 = {s: torch.zeros(n_prefix, D, dtype=torch.float64) for s in sites}
+        self.s2 = {s: torch.zeros(n_prefix, D, dtype=torch.float64) for s in sites}
+        self.n, self.n_prefix, self.D = 0, n_prefix, D
+
+    def add(self, ic: Interchange, x: torch.Tensor, fwd) -> None:
+        streams = fwd(ic.collect, x, list(self.s1), lambda h: h[:, :self.n_prefix].float())
+        for s in self.s1:
+            h = streams[s].double().cpu()
+            self.s1[s] += h.sum(0); self.s2[s] += (h * h).sum(0)
+        self.n += x.shape[0]
+
+    def finish(self, n_tokens: int) -> Tuple[Dict[int, torch.Tensor], Dict[int, torch.Tensor]]:
+        """{site: (n_tokens, D) mean}, {site: (n_tokens, D) spread}; zero outside CLS and the registers."""
+        mean_vals, std_vals = {}, {}
+        for s in self.s1:
+            mu = self.s1[s] / self.n
+            sd = (self.s2[s] / self.n - mu * mu).clamp_min(0).sqrt()
+            mean_vals[s], std_vals[s] = torch.zeros(n_tokens, self.D), torch.zeros(n_tokens, self.D)
+            mean_vals[s][: self.n_prefix], std_vals[s][: self.n_prefix] = mu.float(), sd.float()
+        return mean_vals, std_vals
 
 
 # --------------------------------------------------------------------------------------
@@ -183,7 +229,7 @@ def condition_plans(lay, x, xd, sites, mean_vals, std_vals, seed: int) -> Dict[s
     """
     n = x.shape[0]
     plans: Dict[str, Tuple[dict, Optional[torch.Tensor]]] = {}
-    if lay.n_reg and xd is not None:
+    if lay.n_reg:
         reg_m = token_mask(lay, n, reg=True)
         plans["own_reg"] = (clamp(sites, reg_m), x)                                   # donor = the image itself
         plans["zero_reg"] = (clamp(sites, reg_m, source="zero"), None)
@@ -191,20 +237,23 @@ def condition_plans(lay, x, xd, sites, mean_vals, std_vals, seed: int) -> Dict[s
         plans["noise_reg"] = (merge_plans(*[
             single_site(s, reg_m, source="noise", mean=mean_vals[s], std=std_vals[s], seed=seed + 7919 * s) for s in sites
         ]), None)
-        plans["other_reg"] = (clamp(sites, reg_m), xd)                                # donor = a photo of the other species
+        if xd is not None:
+            plans["other_reg"] = (clamp(sites, reg_m), xd)                            # donor = a photo of the other species
     plans["mean_cls"] = (clamp(sites, token_mask(lay, n, cls=True), source="value", values=mean_vals), None)
+    if xd is not None:                                                                # positive control: the donor's patch tokens
+        plans["other_patch"] = (clamp(sites, token_mask(lay, n, patches=torch.ones(lay.n_patches, dtype=torch.bool))), xd)
     return plans
 
 
 def run_conditions(ic: Interchange, x, xd, sites, mean_vals, std_vals, seed: int, fwd) -> Tuple[Dict[str, torch.Tensor], Optional[torch.Tensor]]:
     """Final CLS embedding of every image in x under every condition, {condition: (n, D)}.
 
-    xd holds one donor image per image in x (or None for a model without registers).
+    xd holds one donor image per image in x (or None to skip the conditions that need one).
     Also returns the donors' clean CLS embeddings.
     """
     out: Dict[str, torch.Tensor] = {}
     z_don = None
-    if ic.layout.n_reg and xd is not None:
+    if xd is not None:
         pair = fwd(ic.run, x, xd)                       # clean recipients and clean donors in one pass
         out["clean"], z_don = ic.cls(pair["rec"]).float(), ic.cls(pair["don"]).float()
     else:
@@ -223,11 +272,14 @@ def evaluate(batches, ic, heads: Heads, sites, mean_vals, std_vals, seed: int, f
         z0 = zs["clean"]
         if "own_reg" in zs:
             own_gap = max(own_gap, float((zs["own_reg"] - z0).abs().max() / (1.0 + z0.abs().max())))
+        don_sp, don_br = heads.predict(z_don) if z_don is not None else (None, None)
         for c, z in zs.items():
             m = heads.metrics(z, species, breed)
             m["cos"] = torch.nn.functional.cosine_similarity(z, z0, dim=-1)
             m["shift"] = (z - z0).norm(dim=-1) / z0.norm(dim=-1).clamp_min(1e-12)
-            if c == "other_reg":
+            if z_don is not None:                                    # does the answer match what the heads say about the donor?
+                m["as_donor_sp"], m["as_donor_br"] = m["pred_sp"] == don_sp, m["pred_br"] == don_br
+            if c in DONOR_CONDITIONS:
                 t = transmitted_fraction(z, z0, z_don)
                 m["tf_num"], m["tf_den"], m["off"] = t["num"], t["den"], t["off"]
             dst = store.setdefault(c, {})
@@ -236,13 +288,16 @@ def evaluate(batches, ic, heads: Heads, sites, mean_vals, std_vals, seed: int, f
     return {c: {k: torch.cat(v).numpy() for k, v in d.items()} for c, d in store.items()}, own_gap
 
 
-def summarize(arr, species: np.ndarray, ids, margin: float, n_boot: int, seed: int) -> Dict[str, Dict[str, float]]:
+def summarize(arr, species: np.ndarray, ids, margin: float, n_boot: int, seed: int, ids_tf=None) -> Dict[str, Dict[str, float]]:
     """Accuracies per condition and their differences from clean, with 90% intervals.
 
     Cat versus dog uses balanced accuracy, because the dataset has about twice as many dog
     photos as cat photos. The verdict compares the interval with a margin fixed in advance:
     'flat' if it lies inside (-margin, +margin), 'changed' if it lies outside, else
     'inconclusive'.
+
+    ids names what is resampled for the accuracy intervals. ids_tf does the same for the
+    movement toward the donor, where the donor image is resampled as well.
     """
     counts = np.maximum(np.bincount(species, minlength=2), 1)
     w = 0.5 / counts[species]                                    # weights that turn a sum into balanced accuracy
@@ -266,8 +321,12 @@ def summarize(arr, species: np.ndarray, ids, margin: float, n_boot: int, seed: i
                 ci = pigeonhole_bootstrap(num, den, ids, n_boot=n_boot, level=0.90, seed=seed)
                 row[f"{key}_diff"], row[f"{key}_lo90"], row[f"{key}_hi90"] = ci["estimate"], ci["lo"], ci["hi"]
                 row[f"{key}_verdict"] = VERDICT[equivalence(ci["lo"], ci["hi"], margin)]
+        if "as_donor_sp" in a:
+            row["species_as_donor"], row["breed_as_donor"] = float(a["as_donor_sp"].mean()), float(a["as_donor_br"].mean())
         if "tf_num" in a:
-            row["tf_toward_donor"] = float(a["tf_num"].sum() / max(float(a["tf_den"].sum()), 1e-12))
+            ci = pigeonhole_bootstrap(a["tf_num"].astype(np.float64), a["tf_den"].astype(np.float64), ids_tf or ids,
+                                      n_boot=n_boot, level=0.90, seed=seed)
+            row["tf_toward_donor"], row["tf_lo90"], row["tf_hi90"] = ci["estimate"], ci["lo"], ci["hi"]
             row["off_axis"] = float(a["off"].mean())
         rows[c] = row
     return rows
@@ -275,17 +334,22 @@ def summarize(arr, species: np.ndarray, ids, margin: float, n_boot: int, seed: i
 
 def print_table(title: str, rows: Dict[str, Dict[str, float]]) -> None:
     print(f"\n{title}")
-    print(f"  {'condition':10s} {'cat/dog':>8s} {'diff [90% interval]':>26s} {'':12s} {'breed':>7s} {'diff [90% interval]':>26s} {'':12s} {'margin':>7s} {'cosine':>7s}")
+    print(f"  {'condition':11s} {'cat/dog':>8s} {'diff [90% interval]':>26s} {'':12s} {'breed':>7s} {'diff [90% interval]':>26s} {'':12s} {'margin':>7s} {'cosine':>7s}")
     for c, r in rows.items():
         if c == "clean":
-            print(f"  {c:10s} {r['species_bal_acc']:8.3f} {'':26s} {'':12s} {r['breed_acc']:7.3f} {'':26s} {'':12s} {r['species_margin']:7.2f} {r['cos_to_clean']:7.3f}")
+            print(f"  {c:11s} {r['species_bal_acc']:8.3f} {'':26s} {'':12s} {r['breed_acc']:7.3f} {'':26s} {'':12s} {r['species_margin']:7.2f} {r['cos_to_clean']:7.3f}")
             continue
         sp = f"{r['species_diff']:+.3f} [{r['species_lo90']:+.3f}, {r['species_hi90']:+.3f}]"
         br = f"{r['breed_diff']:+.3f} [{r['breed_lo90']:+.3f}, {r['breed_hi90']:+.3f}]"
-        print(f"  {c:10s} {r['species_bal_acc']:8.3f} {sp:>26s} {r['species_verdict']:12s} {r['breed_acc']:7.3f} {br:>26s} {r['breed_verdict']:12s} {r['species_margin']:7.2f} {r['cos_to_clean']:7.3f}")
-    if "other_reg" in rows and "tf_toward_donor" in rows["other_reg"]:
-        r = rows["other_reg"]
-        print(f"  other_reg moved the embedding {r['tf_toward_donor']:+.3f} of the way toward the donor photo's (off-axis {r['off_axis']:.3f}).")
+        print(f"  {c:11s} {r['species_bal_acc']:8.3f} {sp:>26s} {r['species_verdict']:12s} {r['breed_acc']:7.3f} {br:>26s} {r['breed_verdict']:12s} {r['species_margin']:7.2f} {r['cos_to_clean']:7.3f}")
+    for c in DONOR_CONDITIONS:
+        if c in rows and "tf_toward_donor" in rows[c]:
+            r = rows[c]
+            print(f"  {c}: the embedding moved {r['tf_toward_donor']:+.3f} [{r['tf_lo90']:+.3f}, {r['tf_hi90']:+.3f}] of the way to the donor's "
+                  f"(off-axis {r['off_axis']:.3f}); answers equal to the donor's: cat/dog {r['species_as_donor']:.3f}, breed {r['breed_as_donor']:.3f}"
+                  f" (clean {rows['clean']['species_as_donor']:.3f}, {rows['clean']['breed_as_donor']:.3f}).")
+    if "other_patch" in rows:
+        print("  other_patch is the positive control: its answers should follow the donor. mean_cls is a reference, not a control.")
 
 
 # --------------------------------------------------------------------------------------
@@ -323,35 +387,25 @@ def main():
     gen = torch.Generator().manual_seed(args.seed)
     loader = torch.utils.data.DataLoader(train, batch_size=args.batch, shuffle=True, generator=gen, num_workers=args.workers)
     Z = torch.zeros(len(train), D)
-    s1 = {s: torch.zeros(lay.n_prefix, D, dtype=torch.float64) for s in sites}
-    s2 = {s: torch.zeros(lay.n_prefix, D, dtype=torch.float64) for s in sites}
-    n_cal = 0
+    moments = Moments(sites, lay.n_prefix, D)
     for x, idx in loader:
         x = x.to(device)
         Z[idx] = ic.cls(fwd(ic.run, x)["rec"]).float().cpu()
-        if n_cal < args.calib:                                     # shuffled loader, so this is a random sample
-            streams = fwd(ic.collect, x, sites, lambda h: h[:, :lay.n_prefix].float())
-            for s in sites:
-                h = streams[s].double().cpu()
-                s1[s] += h.sum(0); s2[s] += (h * h).sum(0)
-            n_cal += x.shape[0]
-    mean_vals, std_vals = {}, {}
-    for s in sites:
-        mu = s1[s] / n_cal
-        sd = (s2[s] / n_cal - mu * mu).clamp_min(0).sqrt()
-        mean_vals[s], std_vals[s] = torch.zeros(lay.n_tokens, D), torch.zeros(lay.n_tokens, D)
-        mean_vals[s][: lay.n_prefix], std_vals[s][: lay.n_prefix] = mu.float(), sd.float()
+        if moments.n < args.calib:                                 # shuffled loader, so this is a random sample
+            moments.add(ic, x, fwd)
+    n_cal = moments.n
+    mean_vals, std_vals = moments.finish(lay.n_tokens)
     heads = Heads(Z.numpy(), train.species, train.breed, args.C, device)
     R["train"] = {"photos": len(train), "calibration_photos": n_cal, "head_train_accuracy": heads.train_acc}
     print(f"heads fitted on {len(train)} clean trainval photos (train accuracy: cat/dog {heads.train_acc['species']:.3f}, breed {heads.train_acc['breed']:.3f}); "
-          f"mean and noise statistics from {n_cal} photos")
+          f"mean and noise statistics for the photos from {n_cal} trainval photos")
 
     results: Dict[str, Dict] = {}
     arrays: Dict[str, np.ndarray] = {}
     tol = 2e-2 if amp else 1e-3
 
-    def finish(setname: str, title: str, arr, species, ids, own_gap: float, extra: Dict):
-        rows = summarize(arr, species, ids, args.margin, args.boot, args.seed)
+    def finish(setname: str, title: str, arr, species, ids, ids_tf, own_gap: float, extra: Dict):
+        rows = summarize(arr, species, ids, args.margin, args.boot, args.seed, ids_tf=ids_tf)
         results[setname] = {"n_images": int(len(species)), "own_reg_max_rel_diff": own_gap,
                             "own_reg_equals_clean": bool(own_gap < tol) if lay.n_reg else None, **extra, "conditions": rows}
         for c, d in arr.items():
@@ -363,17 +417,19 @@ def main():
 
     # ------------------------------------------------------------------ 2. natural photos
     if "natural" in args.sets:
-        test = PetPhotos(args.data, "test", per_breed=args.test_per_breed, seed=args.seed + 1, donors=bool(lay.n_reg))
+        test = PetPhotos(args.data, "test", per_breed=args.test_per_breed, seed=args.seed + 1, donors=True)
 
         def natural_batches():
-            for batch in torch.utils.data.DataLoader(test, batch_size=args.batch, num_workers=args.workers):
-                x, xd, idx = (batch[0], batch[1], batch[2]) if lay.n_reg else (batch[0], None, batch[1])
+            for x, xd, idx in torch.utils.data.DataLoader(test, batch_size=args.batch, num_workers=args.workers):
                 idx = idx.numpy()
-                yield x.to(device), (xd.to(device) if xd is not None else None), test.species[idx], test.breed[idx]
+                yield x.to(device), xd.to(device), test.species[idx], test.breed[idx]
 
         arr, gap = evaluate(natural_batches(), ic, heads, sites, mean_vals, std_vals, args.seed, fwd)
-        arrays["natural/uid"] = np.array(test.uid)
-        finish("natural", f"NATURAL  Oxford-IIIT Pet test photos, n = {len(test)}", arr, test.species, [("img", np.arange(len(test)))], gap, {})
+        arrays["natural/uid"], arrays["natural/donor"] = np.array(test.uid), test.donor
+        img = np.arange(len(test))
+        finish("natural", f"NATURAL  Oxford-IIIT Pet test photos, n = {len(test)}", arr, test.species,
+               [("img", img)], [("img", img), ("img", test.donor)], gap,
+               {"calibration": {"images": "Pet trainval photos", "n": n_cal}})
 
     # ------------------------------------------------------------------ 3. composites
     if "composites" in args.sets:
@@ -392,6 +448,24 @@ def main():
             data = FBX([fgs[i] for i in kf], bg_rgb[kb], [bg_scene[i] for i in kb], [bg_uid[i] for i in kb], device=device)
             ff, bb = np.meshgrid(np.arange(data.F), np.arange(data.B), indexing="ij")
             ff, bb = ff.reshape(-1), bb.reshape(-1)
+            # Mean and noise statistics for the composites come from composites: other animals
+            # (trainval cutouts) on the same plates. Statistics from natural photos would bring a
+            # different kind of image into the replaced tokens.
+            try:
+                cal_fgs = load_pet_foregrounds(args.data, split="trainval", per_breed=args.fg_per_breed, seed=args.seed)
+                cal = FBX(cal_fgs, bg_rgb[kb], [bg_scene[i] for i in kb], [bg_uid[i] for i in kb], device=device)
+                cf, cb = np.meshgrid(np.arange(cal.F), np.arange(cal.B), indexing="ij")
+                cf, cb = cf.reshape(-1), cb.reshape(-1)
+                moments_c = Moments(sites, lay.n_prefix, D)
+                for sl in batched(len(cf), args.batch):
+                    moments_c.add(ic, cal.images(cf[sl], cb[sl]), fwd)
+                mean_c, std_c = moments_c.finish(lay.n_tokens)
+                cal_info = {"images": "composites of trainval cutouts on the same plates", "n": moments_c.n, "cutouts": cal.F}
+                print(f"\nmean and noise statistics for the composites from {moments_c.n} composites ({cal.F} trainval cutouts x {cal.B} plates)")
+            except Exception as e:                                   # never lose the run over the calibration set
+                mean_c, std_c = mean_vals, std_vals
+                cal_info = {"images": "Pet trainval photos (fallback)", "n": n_cal, "error": repr(e)}
+                print(f"\ncomposite calibration failed ({e!r}); the composites use the statistics of the natural photos")
             rng = np.random.default_rng(args.seed + 2)
             # donor for 'other_reg': an animal of the other species on a plate from another scene
             fd = np.array([rng.choice(np.nonzero(data.species != data.species[f])[0]) for f in ff])
@@ -400,14 +474,32 @@ def main():
 
             def composite_batches():
                 for sl in batched(len(ff), args.batch):
-                    xd = data.images(fd[sl], bd[sl]) if lay.n_reg else None
-                    yield data.images(ff[sl], bb[sl]), xd, data.species[ff[sl]], data.breed[ff[sl]]
+                    yield data.images(ff[sl], bb[sl]), data.images(fd[sl], bd[sl]), data.species[ff[sl]], data.breed[ff[sl]]
 
-            arr, gap = evaluate(composite_batches(), ic, heads, sites, mean_vals, std_vals, args.seed + 17, fwd)
+            arr, gap = evaluate(composite_batches(), ic, heads, sites, mean_c, std_c, args.seed + 17, fwd)
             arrays["composites/animal"], arrays["composites/plate"] = ff, bb
+            arrays["composites/donor_animal"], arrays["composites/donor_plate"] = fd, bd
+            # Plate by plate: a background that misleads the heads shows up as one plate with low
+            # clean accuracy, and a replacement that removes the misleading signal as a large gain there.
+            by_plate = []
+            for p in range(data.B):
+                m = bb == p
+                row = {"number": int(kb[p]), "plate": data.bg_uid[p], "scene": int(data.scene[p]),
+                       "clean_species_acc": float(arr["clean"]["correct_sp"][m].mean()), "clean_breed_acc": float(arr["clean"]["correct_br"][m].mean())}
+                for c in arr:
+                    if c != "clean":
+                        row[f"{c}_breed_diff"] = float(arr[c]["correct_br"][m].mean() - arr["clean"]["correct_br"][m].mean())
+                by_plate.append(row)
             finish("composites", f"COMPOSITES  {data.F} test-split cutouts x {data.B} plates = {len(ff)} images (heads from natural photos)",
-                   arr, data.species[ff], [("fg", ff), ("bg", bb)], gap,
-                   {"animals": [f.uid for f in data.fgs], "plates": list(data.bg_uid)})
+                   arr, data.species[ff], [("fg", ff), ("bg", bb)], [("fg", ff), ("bg", bb), ("fg", fd), ("bg", bd)], gap,
+                   {"animals": [f.uid for f in data.fgs], "plates": list(data.bg_uid), "by_plate": by_plate,
+                    "calibration": cal_info})
+            worst = min(by_plate, key=lambda r: r["clean_breed_acc"])
+            line = f"  lowest clean breed accuracy on one plate: {worst['clean_breed_acc']:.3f} on b{worst['number']} ({worst['plate']})"
+            for c in ("mean_reg", "other_reg", "mean_cls", "other_patch"):
+                if f"{c}_breed_diff" in worst:
+                    line += f"; {c} {worst[f'{c}_breed_diff']:+.3f}"
+            print(line)
 
     # ------------------------------------------------------------------ save
     R["results"] = results

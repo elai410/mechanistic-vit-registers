@@ -1,9 +1,10 @@
 """Checks that every baseline condition puts the intended values where it should.
 
-The baseline replaces register tokens at the input of every block after the first. These
-checks look inside the model, at the stream that enters the last block, and confirm that
-each condition wrote exactly what its name says. They also check the summary statistics on
-planted numbers. Random weights are enough: these are properties of the code, not of DINOv2.
+The baseline replaces tokens at the input of every block after the first. These checks look
+inside the model, at the stream that enters the last block, and confirm that each condition
+wrote exactly what its name says. They also check the calibration statistics against a
+direct computation and the summary statistics on planted numbers. Random weights are
+enough: these are properties of the code, not of DINOv2.
 
     python test_baseline.py
 """
@@ -16,7 +17,7 @@ import numpy as np
 import timm
 import torch
 
-from baseline import condition_plans, summarize
+from baseline import Moments, condition_plans, summarize
 from regpatch import Interchange
 
 RESULTS = []
@@ -67,7 +68,10 @@ def run_checks() -> None:
     don_last = seen["last"][:n].clone()            # the donors' clean stream entering the last block
     plans = condition_plans(lay, x, xd, sites, mean_vals, std_vals, seed=5)
     print("conditions built:", ", ".join(plans))
-    check("all six interventions are defined", set(plans) == {"own_reg", "zero_reg", "mean_reg", "noise_reg", "other_reg", "mean_cls"})
+    check("all seven interventions are defined",
+          set(plans) == {"own_reg", "zero_reg", "mean_reg", "noise_reg", "other_reg", "mean_cls", "other_patch"})
+    check("without a donor image, only the conditions that need none are built",
+          set(condition_plans(lay, x, None, sites, mean_vals, std_vals, seed=5)) == {"own_reg", "zero_reg", "mean_reg", "noise_reg", "mean_cls"})
 
     md = lambda a, b: float((a - b).abs().max())
     z, first, lastc = run(*plans["own_reg"])
@@ -103,7 +107,29 @@ def run_checks() -> None:
     z, first, lastc = run(*plans["mean_cls"])
     check("mean_cls: CLS entering the last block equals its calibration mean", md(lastc[:, cls], mean_vals[last][cls].expand(n, -1)) < 1e-6)
     check("mean_cls changes the output", md(z, z0) > 1e-3)
+
+    ps = lay.patch_start
+    z, first, lastc = run(*plans["other_patch"])
+    check("other_patch: patch tokens entering the last block are the donor's own", md(lastc[:, ps:], don_last[:, ps:]) == 0.0)
+    check("other_patch: the donor's patch tokens differ from the recipient's there", md(don_last[:, ps:], last0[:, ps:]) > 1e-3)
+    check("other_patch: CLS and registers at the first edited block are still the recipient's", md(first[:, :ps], first0[:, :ps]) == 0.0)
+    check("other_patch changes the output", md(z, z0) > 1e-3)
     h_first.remove(); h_last.remove()
+
+    # ---- calibration statistics: the running sums must equal a direct computation
+    mom = Moments(sites, lay.n_prefix, D)
+    plain = lambda fn, *a, **k: fn(*a, **k)
+    mom.add(ic, x, plain); mom.add(ic, xd, plain)
+    mu, sd = mom.finish(lay.n_tokens)
+    both = ic.collect(torch.cat([x, xd]), sites)
+    direct_mu = both[last][:, : lay.n_prefix].double().mean(0).float()
+    direct_sd = both[last][:, : lay.n_prefix].double().std(0, unbiased=False).float()
+    check("calibration: the mean equals a direct mean over the same images", md(mu[last][: lay.n_prefix], direct_mu) < 1e-5,
+          f"max diff {md(mu[last][: lay.n_prefix], direct_mu):.1e}")
+    check("calibration: the spread equals a direct standard deviation",
+          md(sd[last][: lay.n_prefix], direct_sd) < 1e-4 and float(direct_sd.max()) > 1e-3,
+          f"max diff {md(sd[last][: lay.n_prefix], direct_sd):.1e}, largest spread {float(direct_sd.max()):.2f}")
+    check("calibration: nothing is defined for patch tokens", float(mu[last][lay.n_prefix:].abs().max()) == 0.0 and mom.n == 2 * n)
 
     # ---- summary statistics on planted numbers
     rng = np.random.default_rng(0)
@@ -135,6 +161,21 @@ def run_checks() -> None:
     check("summary: zero net change on few images is inconclusive, not a false flat",
           rows_small["noisy"]["breed_diff"] == 0.0 and rows_small["noisy"]["breed_verdict"] == "inconclusive",
           f"interval [{rows_small['noisy']['breed_lo90']:+.3f}, {rows_small['noisy']['breed_hi90']:+.3f}]")
+    # Movement toward the donor and agreement with the donor's answer, on planted numbers.
+    moved = {k: v.copy() for k, v in clean.items()}
+    den = rng.gamma(4.0, 0.25, m)
+    moved["tf_num"], moved["tf_den"], moved["off"] = (0.30 + rng.normal(0, 0.05, m)) * den, den, np.full(m, 0.1)
+    moved["as_donor_sp"], moved["as_donor_br"] = rng.random(m) < 0.90, rng.random(m) < 0.70
+    base = dict(clean, as_donor_sp=np.zeros(m, bool), as_donor_br=np.zeros(m, bool))
+    donor = rng.integers(0, m, m)
+    rows_tf = summarize({"clean": base, "moved": moved}, species, [("img", np.arange(m))], margin=0.01, n_boot=300, seed=0,
+                        ids_tf=[("img", np.arange(m)), ("img", donor)])
+    r = rows_tf["moved"]
+    check("summary: a planted movement of 0.30 toward the donor is recovered with its interval",
+          abs(r["tf_toward_donor"] - 0.30) < 0.01 and r["tf_lo90"] < 0.30 < r["tf_hi90"] and r["tf_hi90"] - r["tf_lo90"] < 0.03,
+          f"{r['tf_toward_donor']:.3f} [{r['tf_lo90']:.3f}, {r['tf_hi90']:.3f}]")
+    check("summary: agreement with the donor's answer is reported",
+          abs(r["species_as_donor"] - 0.90) < 0.02 and abs(r["breed_as_donor"] - 0.70) < 0.03 and rows_tf["clean"]["species_as_donor"] == 0.0)
 
 
 if __name__ == "__main__":
