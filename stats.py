@@ -6,7 +6,7 @@ Three tools:
                         much of the token is a constant shared by every image
   pigeonhole_bootstrap  confidence intervals that respect the fact that the same animals
                         and the same backgrounds appear in many image pairs
-  equivalence           a "negligible effect" decision from a confidence interval
+  equivalence           a negligible / present / used decision from a confidence interval
 """
 
 from __future__ import annotations
@@ -117,15 +117,19 @@ def pigeonhole_bootstrap(
     return {"estimate": est, "lo": float(lo), "hi": float(hi), "se": float(boots.std(ddof=1)), "n_boot": int(len(boots))}
 
 
-def equivalence(lo90: float, hi90: float, bound: float) -> str:
-    """Three-way verdict from a 90% interval (two one-sided tests at the 5% level).
+def equivalence(lo90: float, hi90: float, bound: float, used: float = None) -> str:
+    """Verdict from a 90% interval (two one-sided tests at the 5% level).
 
     'negligible'    the whole interval lies inside (-bound, +bound)
-    'present'       the whole interval lies outside it on one side
+    'used'          only when ``used`` is given: the whole interval lies beyond +-used
+    'present'       the whole interval lies beyond +-bound (and, when ``used`` is given,
+                    not wholly beyond +-used): a real but small effect
     'inconclusive'  anything else
     """
     if -bound < lo90 and hi90 < bound:
         return "negligible"
+    if used is not None and (lo90 >= used or hi90 <= -used):
+        return "used"
     if lo90 >= bound or hi90 <= -bound:
         return "present"
     return "inconclusive"

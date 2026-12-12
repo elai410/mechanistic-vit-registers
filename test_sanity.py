@@ -246,7 +246,9 @@ def run_metric_checks() -> None:
     check("pigeonhole bootstrap covers the planted mean and is wider than the naive SE",
           ci["lo"] < 0.10 < ci["hi"] and ci["se"] > 2 * naive_se, f"CI [{ci['lo']:.3f}, {ci['hi']:.3f}]  se {ci['se']:.4f} vs naive {naive_se:.4f}")
     check("equivalence verdicts", equivalence(-0.01, 0.01, 0.02) == "negligible" and equivalence(0.06, 0.09, 0.05) == "present"
-          and equivalence(0.01, 0.04, 0.02) == "inconclusive")
+          and equivalence(0.01, 0.04, 0.02) == "inconclusive"
+          and equivalence(0.06, 0.09, 0.02, used=0.05) == "used" and equivalence(0.03, 0.04, 0.02, used=0.05) == "present"
+          and equivalence(0.03, 0.07, 0.02, used=0.05) == "present" and equivalence(-0.01, 0.01, 0.02, used=0.05) == "negligible")
 
 
 if __name__ == "__main__":

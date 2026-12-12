@@ -269,7 +269,7 @@ def main():
             num, den, off = torch.cat(a["num"]).numpy(), torch.cat(a["den"]).numpy(), torch.cat(a["off"]).numpy()
             ci = pigeonhole_bootstrap(num, den, ids, n_boot=400, level=0.90, seed=args.seed)
             row = {"site": s, "tf": ci["estimate"], "lo90": ci["lo"], "hi90": ci["hi"], "off": float(off.mean()),
-                   "verdict": equivalence(ci["lo"], ci["hi"], 0.02)}
+                   "verdict": equivalence(ci["lo"], ci["hi"], 0.02, used=0.05)}
             if lay.n_reg:
                 row["tf_final_registers"] = pooled_tf(torch.cat(a["num_reg"]), torch.cat(a["den_reg"]))
                 row["tf_external_reader"] = pooled_tf(torch.cat(a["num_ext"]), torch.cat(a["den_ext"]))

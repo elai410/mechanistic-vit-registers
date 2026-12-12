@@ -7,7 +7,7 @@ Inference only: nothing is trained except one logistic-regression probe.
 | --- | --- |
 | `regpatch.py` | The intervention engine. Swaps a token group (CLS, registers, any set of patches) for a donor image's, at one depth or clamped across depths. Also splits a block's attention update by source group, and computes the transmitted fraction. |
 | `fbx.py` | The stimuli. Cuts animals out of Oxford-IIIT Pet with the trimaps, pastes them at a fixed place and scale onto Places365 scenes, and labels each 14 px patch as object interior, pure background or boundary. |
-| `stats.py` | Variance partition for the crossed design, a bootstrap that resamples animals and backgrounds (not pairs), and a three-way "negligible / present / inconclusive" verdict. |
+| `stats.py` | Variance partition for the crossed design, a bootstrap that resamples animals and backgrounds (not pairs), and a verdict fixed in advance: "negligible" (90% interval inside 0.02 of zero), "used" (wholly beyond 0.05), "present" (wholly beyond 0.02 but not beyond 0.05) or "inconclusive". |
 | `test_sanity.py` | 41 invariants that must hold for any weights. Run it before trusting any number. |
 | `pilot.py` | The whole study in miniature: stored, used, replication, read-out. Writes `pilot_results.json` and three figures. |
 
