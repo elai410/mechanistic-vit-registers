@@ -6,7 +6,9 @@ What it does, in order
   3. STORED  : variance partition of CLS, each register, object patches and background
                patches at every depth (how much is constant, object-driven, scene-driven)
   4. USED    : transmitted fraction when a token group is swapped for a donor's, for
-               object-swap pairs and scene-swap pairs, single-site and clamped, every depth
+               object-swap pairs and scene-swap pairs, single-site and clamped, every depth.
+               Read on the CLS embedding and through two linear heads fitted on clean pet
+               photos (cat versus dog, and 37 breeds)
   5. REPLICATION : registers replaced at every depth by zeros, by their mean, or by another
                image's (the Sun et al. / Parodi et al. protocol), with a cat-vs-dog probe
   6. READ-OUT: how much attention CLS pays to registers at each depth, and how constant
@@ -40,6 +42,7 @@ import numpy as np
 import timm
 import torch
 
+from baseline import Heads, PetPhotos
 from fbx import (
     FBX, DEFAULT_SCENES, load_folder_backgrounds, load_pet_foregrounds, load_places_backgrounds,
     save_labeled_sheet, synthetic_fbx,
@@ -69,6 +72,8 @@ def get_args():
     ap.add_argument("--synthetic", action="store_true", help="random weights + synthetic images, for a smoke test")
     ap.add_argument("--random-weights", action="store_true", help="real images but random weights, to test the data path offline")
     ap.add_argument("--sheets-only", action="store_true", help="build the image set, write the screening sheets and stop; no model is run")
+    ap.add_argument("--no-heads", action="store_true", help="skip the two linear heads and read the CLS embedding only")
+    ap.add_argument("--head-train-per-breed", type=int, default=0, help="trainval photos per breed used to fit the heads (0 = all)")
     return ap.parse_args()
 
 
@@ -218,6 +223,30 @@ def main():
             f"   site {stored[g][i]['site']:2d}: const {stored[g][i]['const_frac']:.3f}  fg {stored[g][i]['fg']:.2f} bg {stored[g][i]['bg']:.2f} inter {stored[g][i]['inter']:.2f}"
             for i in shown))
 
+    # ------------------------------------------------------------------ heads for the logit-level read-out
+    # The same two heads as in baseline.py: fitted once on clean pet photos, then frozen. They turn
+    # "the embedding moved" into "the cat-versus-dog answer moved" and "the breed answer moved".
+    heads = None
+    if not args.no_heads:
+        if args.synthetic:                                           # smoke test only: fitted on the test grid itself
+            heads = Heads(z_clean.numpy(), data.species[ff], data.breed[ff], 1.0, device)
+            R["heads"] = {"fitted_on": "the synthetic grid itself (smoke test)"}
+        else:
+            train = PetPhotos(args.data, "trainval", per_breed=args.head_train_per_breed, seed=args.seed)
+            z_train = torch.zeros(len(train), D)
+            for x, idx in torch.utils.data.DataLoader(train, batch_size=64, num_workers=2):
+                z_train[idx] = ic.cls(fwd(ic.run, x.to(device))["rec"]).float().cpu()
+            heads = Heads(z_train.numpy(), train.species, train.breed, 1.0, device)
+            R["heads"] = {"fitted_on": "clean Oxford-IIIT Pet trainval photos", "photos": len(train), "train_accuracy": heads.train_acc}
+        grid = heads.metrics(z_clean.to(device), data.species[ff], data.breed[ff])
+        ok_sp, ok_br = grid["correct_sp"].cpu().numpy(), grid["correct_br"].cpu().numpy()
+        by_plate = [{"plate": data.bg_uid[b], "species_acc": float(ok_sp[bb == b].mean()), "breed_acc": float(ok_br[bb == b].mean())}
+                    for b in range(data.B)]
+        low = min(by_plate, key=lambda r: r["breed_acc"])
+        R["heads"].update({"grid_species_acc": float(ok_sp.mean()), "grid_breed_acc": float(ok_br.mean()), "by_plate": by_plate})
+        print(f"\nHEADS  {R['heads']['fitted_on']}; on the clean composites: cat/dog {ok_sp.mean():.3f}, breed {ok_br.mean():.3f}; "
+              f"lowest breed accuracy on one plate {low['breed_acc']:.3f} ({low['plate']})")
+
     # ------------------------------------------------------------------ 4. USED
     donor_types = {
         "swap_object": data.pairs_delta_fg(args.pairs, seed=args.seed + 1),     # same scene, other animal
@@ -242,8 +271,10 @@ def main():
         sham = data.pairs_delta_both(args.pairs, seed=args.seed + 3)
         # The sham image brings its own animal and plate, so its rows resample those too.
         ids_sham = ids + [("fg", sham["f_don"]), ("bg", sham["b_don"])]
-        acc = {(g, mode, s): {"num": [], "den": [], "off": [], "num_reg": [], "den_reg": [], "num_ext": [], "den_ext": []}
-               for g in groups for mode in ("single", "clamp") for s in sites}
+        keys = ["num", "den", "off", "num_reg", "den_reg", "num_ext", "den_ext",
+                "num_sp", "den_sp", "num_br", "den_br", "pred_sp", "pred_br"]
+        acc = {(g, mode, s): {k: [] for k in keys} for g in groups for mode in ("single", "clamp") for s in sites}
+        ref = {k: [] for k in ("rec_sp", "rec_br", "don_sp", "don_br")}        # what the heads say about the clean images
 
         def reg_out(tokens):
             # The final register tokens themselves (mean of the four). The model's own output
@@ -264,6 +295,10 @@ def main():
             if lay.n_reg:
                 g_r, g_d = reg_out(clean["rec"]), reg_out(clean["don"])
                 e_r, e_d = ext(clean["rec"]), ext(clean["don"])
+            if heads is not None:
+                (sp_r, br_r), (sp_d, br_d) = heads.logits(z_r), heads.logits(z_d)
+                for k, v in zip(("rec_sp", "rec_br", "don_sp", "don_br"), heads.predict(z_r) + heads.predict(z_d)):
+                    ref[k].append(v.cpu())
             for g, spec in groups.items():
                 kw = {k: (v[sl] if torch.is_tensor(v) else v) for k, v in spec.items()}
                 mask = token_mask(lay, nb, **kw)
@@ -275,9 +310,20 @@ def main():
                         # would overwrite the answer itself. At s = L both modes coincide.
                         plan = single_site(s, mask) if (mode == "single" or s == L) else clamp(range(s, L), mask)
                         tok_i = fwd(ic.run, xr, xd_used, plan)["rec"]
-                        m = transmitted_fraction(ic.cls(tok_i).float(), z_r, z_d)
+                        z_i = ic.cls(tok_i).float()
+                        m = transmitted_fraction(z_i, z_r, z_d)
                         a = acc[(g, mode, s)]
                         a["num"].append(m["num"].cpu()); a["den"].append(m["den"].cpu()); a["off"].append(m["off"].cpu())
+                        if heads is not None:
+                            # The same fraction, measured on what each head reads: the cat-versus-dog
+                            # log-odds (one number) and the vector of breed logits.
+                            sp_i, br_i = heads.logits(z_i)
+                            ms = transmitted_fraction(sp_i[:, None], sp_r[:, None], sp_d[:, None])
+                            mb = transmitted_fraction(br_i, br_r, br_d)
+                            q_sp, q_br = heads.predict(z_i)
+                            a["num_sp"].append(ms["num"].cpu()); a["den_sp"].append(ms["den"].cpu())
+                            a["num_br"].append(mb["num"].cpu()); a["den_br"].append(mb["den"].cpu())
+                            a["pred_sp"].append(q_sp.cpu()); a["pred_br"].append(q_br.cpu())
                         if lay.n_reg:
                             mr = transmitted_fraction(reg_out(tok_i), g_r, g_d)
                             me = transmitted_fraction(ext(tok_i), e_r, e_d)
@@ -285,9 +331,16 @@ def main():
                             a["num_ext"].append(me["num"].cpu()); a["den_ext"].append(me["den"].cpu())
         used[dname] = {}
         cat = lambda a, k: torch.cat(a[k]).numpy()
+        if heads is not None:
+            truth = {"sp": data.species[pr["f_rec"]], "br": data.breed[pr["f_rec"]]}       # the recipient's own labels
+            clean_rec, clean_don = {k: cat(ref, f"rec_{k}") for k in ("sp", "br")}, {k: cat(ref, f"don_{k}") for k in ("sp", "br")}
+            R.setdefault("used_clean", {})[dname] = {
+                "species_acc": float((clean_rec["sp"] == truth["sp"]).mean()), "breed_acc": float((clean_rec["br"] == truth["br"]).mean()),
+                "species_as_donor": float((clean_rec["sp"] == clean_don["sp"]).mean()), "breed_as_donor": float((clean_rec["br"] == clean_don["br"]).mean())}
         for (g, mode, s), a in acc.items():
             num, den, off = cat(a, "num"), cat(a, "den"), cat(a, "off")
-            ci = pigeonhole_bootstrap(num, den, ids_sham if g == "reg_sham" else ids, n_boot=400, level=0.90, seed=args.seed)
+            ids_row = ids_sham if g == "reg_sham" else ids
+            ci = pigeonhole_bootstrap(num, den, ids_row, n_boot=400, level=0.90, seed=args.seed)
             row = {"site": s, "tf": ci["estimate"], "lo90": ci["lo"], "hi90": ci["hi"], "off": float(off.mean()),
                    "verdict": equivalence(ci["lo"], ci["hi"], 0.02, used=0.05)}
             if lay.n_reg:
@@ -298,6 +351,16 @@ def main():
                 # same pairs. Above zero means the donor's own content was carried over.
                 d = pigeonhole_bootstrap(num - cat(acc[("reg_sham", mode, s)], "num"), den, ids_sham, n_boot=400, level=0.90, seed=args.seed)
                 row["tf_minus_sham"], row["minus_sham_lo90"], row["minus_sham_hi90"] = d["estimate"], d["lo"], d["hi"]
+            if heads is not None:
+                for k, name in (("sp", "species"), ("br", "breed")):
+                    hn, hd = cat(a, f"num_{k}"), cat(a, f"den_{k}")
+                    if float(hd.sum()) > 0:                          # the two clean images differ in what this head reads
+                        c = pigeonhole_bootstrap(hn, hd, ids_row, n_boot=400, level=0.90, seed=args.seed)
+                        row[f"tf_{name}"], row[f"tf_{name}_lo90"], row[f"tf_{name}_hi90"] = c["estimate"], c["lo"], c["hi"]
+                    pred = cat(a, f"pred_{k}")
+                    row[f"{name}_acc"] = float((pred == truth[k]).mean())                 # against the recipient's own label
+                    row[f"{name}_as_donor"] = float((pred == clean_don[k]).mean())        # same answer as for the clean donor
+                    row[f"{name}_changed"] = float((pred != clean_rec[k]).mean())         # answer differs from the clean recipient's
             used[dname].setdefault(g, {}).setdefault(mode, []).append(row)
         for k in ("f_rec", "b_rec", "f_don", "b_don"):
             arrays[f"{dname}/{k}"] = np.asarray(pr[k])
@@ -305,12 +368,21 @@ def main():
         arrays[f"{dname}/den"] = cat(acc[("cls", "single", sites[0])], "den")           # the same for every group, mode and site
         if lay.n_reg:
             arrays[f"{dname}/den_final_registers"] = cat(acc[("reg", "single", sites[0])], "den_reg")
+        if heads is not None:
+            first = acc[("cls", "single", sites[0])]
+            arrays[f"{dname}/den_species"], arrays[f"{dname}/den_breed"] = cat(first, "den_sp"), cat(first, "den_br")
+            for k in ("sp", "br"):
+                arrays[f"{dname}/label_{k}"], arrays[f"{dname}/clean_rec_{k}"], arrays[f"{dname}/clean_don_{k}"] = truth[k], clean_rec[k], clean_don[k]
         for g in groups:
             for mode in ("single", "clamp"):
-                arrays[f"{dname}/{g}/{mode}/num"] = np.stack([cat(acc[(g, mode, s)], "num") for s in sites])      # (sites, pairs)
-                arrays[f"{dname}/{g}/{mode}/off"] = np.stack([cat(acc[(g, mode, s)], "off") for s in sites])
+                stack = lambda k: np.stack([cat(acc[(g, mode, s)], k) for s in sites])                            # (sites, pairs)
+                arrays[f"{dname}/{g}/{mode}/num"], arrays[f"{dname}/{g}/{mode}/off"] = stack("num"), stack("off")
                 if lay.n_reg:
-                    arrays[f"{dname}/{g}/{mode}/num_final_registers"] = np.stack([cat(acc[(g, mode, s)], "num_reg") for s in sites])
+                    arrays[f"{dname}/{g}/{mode}/num_final_registers"] = stack("num_reg")
+                if heads is not None:
+                    arrays[f"{dname}/{g}/{mode}/num_species"], arrays[f"{dname}/{g}/{mode}/num_breed"] = stack("num_sp"), stack("num_br")
+                    arrays[f"{dname}/{g}/{mode}/pred_sp"] = stack("pred_sp").astype(np.int16)
+                    arrays[f"{dname}/{g}/{mode}/pred_br"] = stack("pred_br").astype(np.int16)
         print(f"\nUSED  donor = {dname}  (transmitted fraction, pooled over {args.pairs} pairs; 0 none, 1 all)")
         print("  site  " + "".join(f"{g + '/' + m:>18s}" for g in groups for m in ("single", "clamp")) + f"{'sum(single)':>14s}")
         real = [g for g in groups if g != "reg_sham"]                 # these partition the token sequence
@@ -329,6 +401,16 @@ def main():
             print("  reached the output, beyond what swapping in any other image's registers does.")
             print("   " + "  ".join(f"s{r['site']}: {r['tf_minus_sham']:+.3f} [{r['minus_sham_lo90']:+.3f}, {r['minus_sham_hi90']:+.3f}]"
                                     for r in used[dname]["reg"]["clamp"]))
+        if heads is not None:
+            cl = R["used_clean"][dname]
+            fmt = lambda r, k: f"{r[k]:6.3f}" if k in r else "   n/a"
+            print("  read through the heads, clamped: transmitted fraction of the cat/dog log-odds | of the breed logits")
+            print("  site  " + "".join(f"{g:>16s}" for g in groups))
+            for si, s in enumerate(sites):
+                print(f"  {s:4d}  " + "".join(f"  {fmt(used[dname][g]['clamp'][si], 'tf_species')}|{fmt(used[dname][g]['clamp'][si], 'tf_breed')} " for g in groups))
+            print(f"  answers after a clamped swap from site {sites[0]} on. Clean: breed accuracy {cl['breed_acc']:.3f}, same breed answer as the donor {cl['breed_as_donor']:.3f}.")
+            print("   " + "  ".join(f"{g}: accuracy {used[dname][g]['clamp'][0]['breed_acc']:.3f}, as donor {used[dname][g]['clamp'][0]['breed_as_donor']:.3f}"
+                                    for g in groups))
     R["used"] = used
 
     # ------------------------------------------------------------------ 5. REPLICATION (every-depth register replacement)

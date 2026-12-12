@@ -165,11 +165,15 @@ class Heads:
         self._br_classes = torch.as_tensor(br.classes_, device=device)
         self.device = device
 
-    def _scores(self, z: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    def logits(self, z: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Cat-versus-dog log-odds, shape (n,), and breed logits, shape (n, breeds), for embeddings z."""
         x = (z - self._mu) / self._sd
-        d = x @ self._w_sp + self._b_sp                                       # log-odds of classes_[1]
+        return x @ self._w_sp + self._b_sp, x @ self._W_br.T + self._b_br     # the log-odds are for classes_[1]
+
+    def _scores(self, z: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        d, lb = self.logits(z)
         pred_sp = self._sp_classes[(d > 0).long()]
-        pred_br = self._br_classes[(x @ self._W_br.T + self._b_br).argmax(-1)]
+        pred_br = self._br_classes[lb.argmax(-1)]
         return d, pred_sp, pred_br
 
     def predict(self, z: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:

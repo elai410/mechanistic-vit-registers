@@ -17,7 +17,7 @@ import numpy as np
 import timm
 import torch
 
-from baseline import Moments, condition_plans, summarize
+from baseline import Heads, Moments, condition_plans, summarize
 from regpatch import Interchange
 
 RESULTS = []
@@ -130,6 +130,24 @@ def run_checks() -> None:
           md(sd[last][: lay.n_prefix], direct_sd) < 1e-4 and float(direct_sd.max()) > 1e-3,
           f"max diff {md(sd[last][: lay.n_prefix], direct_sd):.1e}, largest spread {float(direct_sd.max()):.2f}")
     check("calibration: nothing is defined for patch tokens", float(mu[last][lay.n_prefix:].abs().max()) == 0.0 and mom.n == 2 * n)
+
+    # ---- the two linear heads: logits, answers and scores must agree with one another
+    hr = np.random.default_rng(3)
+    sp_lab, br_lab = hr.integers(0, 2, 240), hr.integers(0, 5, 240)
+    centers = hr.normal(0, 2.0, (5, 24)) + np.outer(np.arange(5) % 2, np.ones(24))
+    feats = (centers[br_lab] + (sp_lab[:, None] * 1.5) + hr.normal(0, 1.0, (240, 24))).astype(np.float32)
+    heads = Heads(feats, sp_lab, br_lab, C=1.0, device="cpu")
+    zt = torch.as_tensor(feats)
+    d, lb = heads.logits(zt)
+    p_sp, p_br = heads.predict(zt)
+    mt = heads.metrics(zt, sp_lab, br_lab)
+    check("heads: logits have one log-odds per image and one logit per breed", tuple(d.shape) == (240,) and tuple(lb.shape) == (240, 5))
+    check("heads: the answers are the sign of the log-odds and the largest breed logit",
+          bool(((d > 0).long() == p_sp).all()) and bool((lb.argmax(-1) == p_br).all()))
+    check("heads: correctness and margin follow from the answers",
+          bool((mt["correct_sp"] == (p_sp == torch.as_tensor(sp_lab))).all()) and bool((mt["correct_br"] == (p_br == torch.as_tensor(br_lab))).all())
+          and bool(((mt["margin"] > 0) == mt["correct_sp"]).all()),
+          f"train accuracy cat/dog {heads.train_acc['species']:.2f}, breed {heads.train_acc['breed']:.2f}")
 
     # ---- summary statistics on planted numbers
     rng = np.random.default_rng(0)

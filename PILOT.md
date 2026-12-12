@@ -1,7 +1,7 @@
 # Pilot harness
 
 Five small files that run the core of the study on a frozen DINOv2 ViT.
-Inference only: nothing is trained except one logistic-regression probe.
+Inference only: nothing is trained except linear heads on frozen features.
 
 | File | What it is |
 | --- | --- |
@@ -19,7 +19,8 @@ output is in `runs/unscreened/pilot_S_reg`. That run used every plate and cutout
 screening.
 
 **Offline only, with random weights:** everything added after that run: the comparison of
-registers against the sham, the per-pair arrays and `--sheets-only`.
+registers against the sham, the read-out through the two heads, the per-pair arrays and
+`--sheets-only`.
 
 **Not yet run:** ViT-B and ViT-L, the models without registers, and half precision (`--amp`).
 
@@ -84,6 +85,16 @@ other scene category. So the first measures object information, the second scene
 | `pix_same` | background patches that are pixel-identical in both images | object-interior patches that are pixel-identical in both images |
 | `pix_diff` | every other patch (the two animals) | every other patch (the two scenes) |
 | `reg_sham` | registers from an unrelated third image; a control | same |
+
+**Two read-outs.** The main table measures the transmitted fraction on the CLS embedding.
+The table `read through the heads` measures the same fraction on what two linear heads read
+from that embedding: the cat-versus-dog log-odds and the breed logits. The heads are the
+ones `baseline.py` uses, fitted once on clean Oxford-IIIT Pet trainval photos and then
+frozen. An embedding can move without either head noticing, so a claim should name its
+read-out. Under that table, one line gives the breed accuracy after each swap and how often
+the breed answer equals the one given for the donor image. On scene swaps the two images
+show the same animal, so there the heads measure how much the scene changes the answer
+about the animal, and through which tokens.
 
 **Built-in checks you should see in the table.**
 
