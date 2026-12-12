@@ -67,6 +67,7 @@ def get_args():
     ap.add_argument("--pairs", type=int, default=400, help="image pairs per donor type")
     ap.add_argument("--batch", type=int, default=100, help="pairs per batch (2x this many images)")
     ap.add_argument("--site-step", type=int, default=1, help="evaluate every k-th site (use 2 for ViT-L)")
+    ap.add_argument("--boot", type=int, default=2000, help="bootstrap resamples behind every interval")
     ap.add_argument("--amp", action="store_true", help="half precision on GPU (use for ViT-L and larger)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--synthetic", action="store_true", help="random weights + synthetic images, for a smoke test")
@@ -340,7 +341,7 @@ def main():
         for (g, mode, s), a in acc.items():
             num, den, off = cat(a, "num"), cat(a, "den"), cat(a, "off")
             ids_row = ids_sham if g == "reg_sham" else ids
-            ci = pigeonhole_bootstrap(num, den, ids_row, n_boot=400, level=0.90, seed=args.seed)
+            ci = pigeonhole_bootstrap(num, den, ids_row, n_boot=args.boot, level=0.90, seed=args.seed)
             row = {"site": s, "tf": ci["estimate"], "lo90": ci["lo"], "hi90": ci["hi"], "off": float(off.mean()),
                    "verdict": equivalence(ci["lo"], ci["hi"], 0.02, used=0.05)}
             if lay.n_reg:
@@ -349,13 +350,13 @@ def main():
             if g == "reg":
                 # Registers from the real donor against registers from an unrelated image, on the
                 # same pairs. Above zero means the donor's own content was carried over.
-                d = pigeonhole_bootstrap(num - cat(acc[("reg_sham", mode, s)], "num"), den, ids_sham, n_boot=400, level=0.90, seed=args.seed)
+                d = pigeonhole_bootstrap(num - cat(acc[("reg_sham", mode, s)], "num"), den, ids_sham, n_boot=args.boot, level=0.90, seed=args.seed)
                 row["tf_minus_sham"], row["minus_sham_lo90"], row["minus_sham_hi90"] = d["estimate"], d["lo"], d["hi"]
             if heads is not None:
                 for k, name in (("sp", "species"), ("br", "breed")):
                     hn, hd = cat(a, f"num_{k}"), cat(a, f"den_{k}")
                     if float(hd.sum()) > 0:                          # the two clean images differ in what this head reads
-                        c = pigeonhole_bootstrap(hn, hd, ids_row, n_boot=400, level=0.90, seed=args.seed)
+                        c = pigeonhole_bootstrap(hn, hd, ids_row, n_boot=args.boot, level=0.90, seed=args.seed)
                         row[f"tf_{name}"], row[f"tf_{name}_lo90"], row[f"tf_{name}_hi90"] = c["estimate"], c["lo"], c["hi"]
                     pred = cat(a, f"pred_{k}")
                     row[f"{name}_acc"] = float((pred == truth[k]).mean())                 # against the recipient's own label
