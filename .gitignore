@@ -14,4 +14,8 @@ data/
 # OS noise
 .DS_Store
 
-# Run outputs under runs/ are small (JSON, PNG, JPG) and are meant to be committed.
+# Run outputs under runs/ (results JSON, per-image arrays, plots) are small and are meant
+# to be committed. The screening sheets are made of dataset photos, so they stay local.
+runs/**/plates.jpg
+runs/**/animals.jpg
+runs/**/contact_sheet.jpg
