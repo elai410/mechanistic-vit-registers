@@ -88,6 +88,7 @@ def erase_masks(interior: torch.Tensor, shares: Sequence[float], seed: int = 0) 
     share always erases a superset of a smaller one. k = round(share x number of interior patches).
     """
     g = torch.Generator().manual_seed(seed)
+    interior = interior.cpu()                                        # the masks are made and kept on the CPU
     n, P = interior.shape
     order = torch.rand(n, P, generator=g)
     order[~interior] = 2.0                                           # non-interior patches sort last and are never chosen

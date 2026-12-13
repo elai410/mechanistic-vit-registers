@@ -85,7 +85,7 @@ def choose(scores: torch.Tensor, allowed: torch.Tensor, k: int) -> torch.Tensor:
 
     scores   (n, P), higher is chosen first        allowed  (P,) bool, the positions that may be chosen
     """
-    s = scores.clone().float()
+    s, allowed = scores.detach().cpu().clone().float(), allowed.cpu()   # chosen on the CPU, whatever device the inputs are on
     s[:, ~allowed] = float("-inf")
     k = min(k, int(allowed.sum()))
     out = torch.zeros_like(s, dtype=torch.bool)
