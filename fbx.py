@@ -158,11 +158,19 @@ class FBX:
         self._mean = torch.tensor(IMAGENET_MEAN, device=device).view(1, 3, 1, 1)
         self._std = torch.tensor(IMAGENET_STD, device=device).view(1, 3, 1, 1)
 
-    def images(self, f: Sequence[int], b: Sequence[int], normalize: bool = True) -> torch.Tensor:
-        """Compose images for parallel index lists f and b. Returns (n, 3, S, S)."""
+    def images(self, f: Sequence[int], b: Sequence[int], normalize: bool = True, erase: Optional[torch.Tensor] = None) -> torch.Tensor:
+        """Compose images for parallel index lists f and b. Returns (n, 3, S, S).
+
+        erase  optional (n, P) bool: patches in which the plate is shown where the animal
+               would be, so that part of the animal is gone from the image
+        """
         f = torch.as_tensor(np.asarray(f), device=self.device, dtype=torch.long)
         b = torch.as_tensor(np.asarray(b), device=self.device, dtype=torch.long)
         a = self.fg_alpha[f]
+        if erase is not None:
+            g = self.canvas // self.patch
+            keep = (~erase.bool()).to(self.device).view(-1, 1, g, g).float()
+            a = a * keep.repeat_interleave(self.patch, dim=2).repeat_interleave(self.patch, dim=3)
         x = a * self.fg_rgb[f] + (1.0 - a) * self.bg_rgb[b]
         return (x - self._mean) / self._std if normalize else x
 

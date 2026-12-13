@@ -13,9 +13,10 @@ except linear heads and probes on frozen features.
 | `baseline.py` | Register replacement at every block, read through two heads. See `BASELINE.md`. |
 | `shortcut.py` | Plants a background shortcut in a cat-versus-dog head and traces which tokens carry it. See "The shortcut route" below. |
 | `mechanism.py` | Edits only what CLS receives from the registers through attention: dropped, forbidden, replaced by its mean or by another image's. See "Remove versus replace" below. |
+| `unread.py` | Tests whether registers that transmit nothing are unread or a redundant copy: erases part of the animal, swaps groups jointly, swaps everything but the registers. See "Unread or redundant" below. |
 | `figures.py` | Draws the paper's tables and figures from the saved results of any set of runs. |
 | `test_sanity.py` | 52 invariants that must hold for any weights. Run it before trusting any number. |
-| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py` | 35, 24, 32 and 26 checks, most on planted data, where the right answer is known. |
+| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py` | 35, 24, 32, 26 and 21 checks, most on planted data, where the right answer is known. |
 
 ## Status: what was and was not verified
 
@@ -27,7 +28,7 @@ pairs). That run used every plate and cutout, before screening.
 **Offline only, with random weights or stand-in images:** everything added after that run.
 In `pilot.py`: the fast route, the scene head, the per-register and four-patch extras, the
 comparison of registers against the sham, the read-out through the heads, the per-pair
-arrays, the checkpoints and `--sheets-only`. All of `probes.py`, `shortcut.py` and `mechanism.py`.
+arrays, the checkpoints and `--sheets-only`. All of `probes.py`, `shortcut.py`, `mechanism.py` and `unread.py`.
 `figures.py` was also run on the real outputs of the first runs.
 
 **Not yet run:** ViT-B and ViT-L, the models without registers, and half precision (`--amp`).
@@ -44,9 +45,10 @@ python test_baseline.py
 python test_probes.py
 python test_shortcut.py
 python test_mechanism.py
+python test_unread.py
 ```
 
-These should end with `52 of 52`, `35 of 35`, `24 of 24`, `32 of 32` and `26 of 26 checks passed`. If a check
+These should end with `52 of 52`, `35 of 35`, `24 of 24`, `32 of 32`, `26 of 26` and `21 of 21 checks passed`. If a check
 fails, stop: a hook, a mask or a solver is wrong and no number downstream can be trusted.
 
 **1. Screen the images before any run that counts.** The next command downloads Oxford-IIIT
@@ -99,11 +101,12 @@ python shortcut.py $SET --out runs/shortcut_S_reg
 python shortcut.py $SET --model vit_small_patch14_dinov2.lvd142m --out runs/shortcut_S_noreg
 ```
 
-**6. Remove versus replace** (optional). One run per model with registers. For ViT-L add
-`--batch 50`:
+**6. Remove versus replace, and unread or redundant** (optional). One run each per model with
+registers. For ViT-L add `--batch 50`:
 
 ```bash
 python mechanism.py $SET --out runs/mechanism_S_reg
+python unread.py    $SET --out runs/unread_S_reg
 ```
 
 **7. Figures and tables.**
@@ -311,6 +314,32 @@ How to read it against the three accounts of what CLS takes from the registers:
 
 Built-in check: the `check` line prints `PASS`. It verifies on the run's own weights that a
 donor identical to the recipient, and each image's own term, change nothing.
+
+## Unread or redundant
+
+If the pilot finds that swapping the registers transmits nothing about the animal, `unread.py`
+asks why. Either nothing reads them, or the same content also arrives through the animal's
+own patches and that route masks the swap. All of it runs on object pairs (same plate, one
+cat and one dog) with groups held at the donor's values from site 1 on.
+
+- **Part 1** erases 0, 25, 50 or 75% of the recipient's object-interior patches by showing
+  the plate there, and repeats the register swap. Read the column `registers minus sham`:
+  the sham uses the registers of an unrelated image, and an erased image is unusual enough
+  that the sham is needed at every level. The two accuracy columns show what the heads make
+  of the clean erased recipients, that is, how much the patch route was really weakened.
+- **Part 2** swaps the registers together with CLS, and together with the patches that
+  differ. The interaction is the joint fraction minus the two single ones.
+- **Part 3** swaps every token except the registers. One minus that fraction is what the
+  recipient's own registers hold back.
+
+The verdict line applies two rules fixed in advance. *Unread*: at 75% erased, registers
+minus sham is negligible and both interactions lie within 0.02 of zero. *Redundant*:
+registers minus sham rises at every level and exceeds 0.05 at 75%. Anything else is
+*undecided*. The results are given for three read-outs: the CLS embedding, the cat-versus-dog
+log-odds and the breed logits.
+
+Built-in check: the `check` line prints `PASS`. Swapping the registers and everything else
+together must give the donor's output exactly.
 
 ## Figures
 
