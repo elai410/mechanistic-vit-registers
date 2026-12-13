@@ -280,6 +280,10 @@ def main():
         labels[task] = {"y_tr": y_tr, "y_te": y_te, "ids_tr": ids_tr, "k": k, "w": w / w.sum()}
     R["classes"] = {t: labels[t]["k"] for t in TASKS}
     R["chance"] = {t: 1.0 / labels[t]["k"] for t in TASKS}
+    unseen = {t: int((labels[t]["y_te"] < 0).sum()) for t in TASKS}
+    R["test_images_with_a_label_absent_from_training"] = unseen
+    if any(unseen.values()):
+        print(f"note: test images whose label never occurs in the training composites (always counted as a miss): {unseen}")
 
     # ------------------------------------------------------------------ fit, site by site
     hits = {t: np.zeros((len(sites), len(groups), len(ff)), dtype=bool) for t in TASKS}
