@@ -16,6 +16,7 @@ probe = "--site-step 2 --batch 64" if large else ""
 short = "--site-step 2 --pairs 300 --batch 50" if large else ""
 small_batch = "--batch 50" if large else ""
 gate = "--batch 16 --epochs 2 --multiples 0.1 1 --random-sets 2" if large else ""
+dream = "--pairs 48 --batch 16" if large else ""
 RUNS = [                                 # the most important runs first
     (f"pilot_{SIZE}_reg",      f"pilot.py {SET} {pilot} {reg} --out runs/pilot_{SIZE}_reg"),
     (f"baseline_{SIZE}_reg",   f"baseline.py {SET} {base} {reg} --out runs/baseline_{SIZE}_reg"),
@@ -29,6 +30,7 @@ RUNS = [                                 # the most important runs first
     (f"shortcut_{SIZE}_reg",   f"shortcut.py {SET} {short} {reg} --out runs/shortcut_{SIZE}_reg"),
     (f"shortcut_{SIZE}_noreg", f"shortcut.py {SET} {short} {noreg} --out runs/shortcut_{SIZE}_noreg"),
     (f"gate_{SIZE}_reg",       f"gate.py {SET} {gate} {reg} --out runs/gate_{SIZE}_reg"),
+    (f"dream_{SIZE}_reg",      f"dream.py {SET} {dream} {reg} --out runs/dream_{SIZE}_reg"),
 ]
 
 

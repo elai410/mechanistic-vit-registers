@@ -16,9 +16,10 @@ except linear heads and probes on frozen features.
 | `unread.py` | Tests whether registers that transmit nothing are unread or a redundant copy: erases part of the animal, swaps groups jointly, swaps everything but the registers. See "Unread or redundant" below. |
 | `tokens.py` | Swaps one background token at a time: the map of where object information sits outside the object, dose curves, outliers, and whether attention, norm or similarity to CLS predict it. See "Single tokens" below. |
 | `gate.py` | Learns one gate per block and register on what CLS (or CLS and the patches) take from the registers, to find which reads the output needs. See "Learned read gates" below. |
+| `dream.py` | Changes the pixels of an image, within a small bound, so that its registers match another image's, and reads what CLS and the heads do. See "Steering the registers through the pixels" below. |
 | `figures.py` | Draws the paper's tables and figures from the saved results of any set of runs. |
 | `test_sanity.py` | 52 invariants that must hold for any weights. Run it before trusting any number. |
-| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py`, `test_tokens.py`, `test_gate.py` | 35, 24, 32, 26, 21, 16 and 15 checks, most on planted data, where the right answer is known. |
+| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py`, `test_tokens.py`, `test_gate.py`, `test_dream.py` | 35, 24, 32, 26, 21, 16, 15 and 12 checks, most on planted data, where the right answer is known. |
 
 ## Status: what was and was not verified
 
@@ -30,7 +31,7 @@ pairs). That run used every plate and cutout, before screening.
 **Offline only, with random weights or stand-in images:** everything added after that run.
 In `pilot.py`: the fast route, the scene head, the per-register and four-patch extras, the
 comparison of registers against the sham, the read-out through the heads, the per-pair
-arrays, the checkpoints and `--sheets-only`. All of `probes.py`, `shortcut.py`, `mechanism.py`, `unread.py`, `tokens.py` and `gate.py`.
+arrays, the checkpoints and `--sheets-only`. All of `probes.py`, `shortcut.py`, `mechanism.py`, `unread.py`, `tokens.py`, `gate.py` and `dream.py`.
 `figures.py` was also run on the real outputs of the first runs.
 
 **Not yet run:** ViT-B and ViT-L, the models without registers, and half precision (`--amp`).
@@ -50,10 +51,11 @@ python test_mechanism.py
 python test_unread.py
 python test_tokens.py
 python test_gate.py
+python test_dream.py
 ```
 
 These should end with `52 of 52`, `35 of 35`, `24 of 24`, `32 of 32`, `26 of 26`, `21 of 21`,
-`16 of 16` and `15 of 15 checks passed`. If a check
+`16 of 16`, `15 of 15` and `12 of 12 checks passed`. If a check
 fails, stop: a hook, a mask or a solver is wrong and no number downstream can be trusted.
 
 **1. Screen the images before any run that counts.** The next command downloads Oxford-IIIT
@@ -130,7 +132,14 @@ script that trains anything through the model, so it is the slowest. For ViT-L u
 python gate.py $SET --out runs/gate_S_reg
 ```
 
-**9. Figures and tables.**
+**9. Steering the registers through the pixels** (optional). One run per model with
+registers. For ViT-L use `--pairs 48 --batch 16`:
+
+```bash
+python dream.py $SET --out runs/dream_S_reg
+```
+
+**10. Figures and tables.**
 
 ```bash
 python figures.py runs --skip unscreened screen --out figures
@@ -441,6 +450,34 @@ What to look for:
 Built-in check: with every gate open the model is unchanged (`check ... PASS`). The gates
 are a measuring device. Nothing about the model is improved or retrained, which is what
 separates this from the selective aggregation of LaSt-ViT.
+
+## Steering the registers through the pixels
+
+`dream.py` is the DeepDream idea of the proposal as a bounded test. Only the input image is
+edited. For each pair, a perturbation of the recipient is optimized by projected gradient
+descent so that the recipient's registers at the output of the last block move to the
+donor's. Every pixel may change by at most `eps` (4/255 and 8/255), and only in one region:
+the pure background, or the animal's solid interior.
+
+Rows of the table, per region and eps:
+
+- `free`: only the registers are pulled toward the donor's.
+- `pinned`: the CLS embedding is also held where the clean image puts it.
+- `noise`: a random perturbation of the same size and region, as a reference.
+
+Columns: how far the registers moved toward the donor's (1 = matched), how far the CLS
+embedding moved as a share of the distance between the two clean images, how much of that
+points at the donor, how often each head's answer changed, and how often the scene answer
+became the donor's.
+
+What to look for: registers near 1 with CLS and the heads unmoved is the input-space version
+of "stored but not used". If CLS follows in the `free` rows, compare `pinned`: can the
+registers still be matched once CLS is held?
+
+Built-in check: the `check` line prints `PASS` (the forward pass that carries gradients
+equals the model's own). An optimized image shows what can drive the registers, not what
+the model uses on natural images, so this supplements the swap experiments and cannot
+replace them. `dream_examples.png` shows clean and perturbed images side by side.
 
 ## Figures
 
