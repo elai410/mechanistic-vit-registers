@@ -1,0 +1,27 @@
+model,pair,tokens,mode,site,tf,lo90,hi90,verdict
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,0,0.008169267632447337,0.0058280676145411915,0.011121237301620355,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,1,0.008169267632447337,0.0058280676145411915,0.011121237301620355,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,2,0.00821439173681966,0.005909942905880657,0.011272301194318506,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,3,0.008136434909869143,0.00579687529453924,0.011242963098030759,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,4,0.008068064707364321,0.005754750087522673,0.011276948601704842,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,5,0.007789075992675514,0.005514292902896589,0.010946504179916557,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,6,0.007347712453483049,0.005103660513057643,0.010503412680119142,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,7,0.007038401068260991,0.004814035165835831,0.01003452265395397,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,8,0.0068726271800743114,0.004601213536761844,0.009971724438931852,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,9,0.006218023140843389,0.004122705261599847,0.009038920705508973,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,10,0.005301104190653328,0.0034032885877653815,0.008039941284420158,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,11,0.0023166746476782495,0.0010195082734002058,0.003866280657666459,negligible
+ViT-S/14 with registers,animal differs,background patches with identical pixels,clamp,12,0.0,0.0,0.0,negligible
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,0,0.10115411190094477,0.07871989025813611,0.12988702225240017,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,1,0.10115411190094477,0.07871989025813611,0.12988702225240017,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,2,0.10088365936109076,0.07846790545396867,0.12979020947477143,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,3,0.1003228927752204,0.07807189946161248,0.12901207033443166,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,4,0.0987909632161428,0.07641322609990417,0.12707996827298448,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,5,0.09793786436069281,0.07525255197555628,0.12614507519877277,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,6,0.09643526220483421,0.07370002929234232,0.12445392582168137,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,7,0.09424738253012356,0.07112336327011057,0.12276653947204795,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,8,0.09478323211676196,0.0715863553758339,0.1240414524232448,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,9,0.09545460590015409,0.07075054449616984,0.12416089536429087,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,10,0.09164906004505448,0.06733663132158516,0.11971457471602498,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,11,0.08967707265667589,0.06570291755914374,0.11773658251570865,used
+ViT-S/14 with registers,scene differs,object patches with identical pixels,clamp,12,0.0,0.0,0.0,negligible

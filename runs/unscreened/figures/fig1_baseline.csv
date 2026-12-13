@@ -1,0 +1,21 @@
+set,head,condition,model,change,lo90,hi90,verdict
+natural,species,zero_reg,ViT-S/14 with registers,-0.04311073541842773,-0.0498621882516632,-0.03597282712133374,changed
+natural,species,mean_reg,ViT-S/14 with registers,0.0,0.0,0.0,flat
+natural,species,noise_reg,ViT-S/14 with registers,0.0002011263073209976,0.0,0.000603920753973091,flat
+natural,species,other_reg,ViT-S/14 with registers,0.0002011263073209976,0.0,0.000603920753973091,flat
+natural,species,mean_cls,ViT-S/14 with registers,0.0,0.0,0.0,flat
+natural,breed,zero_reg,ViT-S/14 with registers,-0.13191605342055057,-0.14200054510765875,-0.12183156173344235,changed
+natural,breed,mean_reg,ViT-S/14 with registers,0.0021804306350504225,-0.0005451076587626056,0.004905968928863451,flat
+natural,breed,noise_reg,ViT-S/14 with registers,0.0008176614881439084,-0.0024529844644317253,0.004088307440719542,flat
+natural,breed,other_reg,ViT-S/14 with registers,-0.001362769146906514,-0.005178522758244753,0.0019078768056691197,flat
+natural,breed,mean_cls,ViT-S/14 with registers,0.0,-0.0046334150994821474,0.004088307440719542,flat
+composites,species,zero_reg,ViT-S/14 with registers,-0.276125,-0.35518074551258744,-0.1982109788359788,changed
+composites,species,mean_reg,ViT-S/14 with registers,0.010416666666666666,-0.0019595466177443994,0.027065274598819355,inconclusive
+composites,species,noise_reg,ViT-S/14 with registers,0.009875,-0.0021909903508783996,0.027683973731480797,inconclusive
+composites,species,other_reg,ViT-S/14 with registers,0.008875,-0.0059913852577415895,0.025905830123025626,inconclusive
+composites,species,mean_cls,ViT-S/14 with registers,0.018708333333333334,-7.612724727755374e-05,0.042081683680666795,inconclusive
+composites,breed,zero_reg,ViT-S/14 with registers,-0.34054054054054056,-0.4155405405405405,-0.26013513513513514,changed
+composites,breed,mean_reg,ViT-S/14 with registers,0.022972972972972974,-0.0033783783783783786,0.05341216216216214,inconclusive
+composites,breed,noise_reg,ViT-S/14 with registers,0.018243243243243244,-0.006756756756756757,0.0472972972972973,inconclusive
+composites,breed,other_reg,ViT-S/14 with registers,0.0,-0.0222972972972973,0.02702702702702703,inconclusive
+composites,breed,mean_cls,ViT-S/14 with registers,0.033783783783783786,-0.002702702702702703,0.075,inconclusive
