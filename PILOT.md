@@ -195,6 +195,12 @@ maintenance window does not start.
   `~/runs_results_S.zip` (numbers, logs, quick figures) and `~/runs_arrays_S.zip`
   (per-pair arrays), with the size's letter in the name. The list of runs and their
   settings is in `cluster/run_size.py`, which the cell executes.
+- `cluster/route_check_cell.py` answers one question for a model without registers: does the
+  fast route (continuing from recorded clean streams) give the same transmitted fractions as
+  running the whole model again? It runs the pilot twice on the same 200 pairs, once per
+  route, and compares every transmitted fraction. The rule fixed in advance: the routes
+  agree if none differs by more than 0.002, a tenth of the bound for "negligible". Use it
+  when a run prints `sanity: FAIL` or `fast route against the full run: ... (FAIL)`.
 
 The printed output of every step is also kept in `runs/logs/`.
 
