@@ -188,10 +188,13 @@ maintenance window does not start.
   sheets. It can be run again at any time and takes about two minutes once everything is
   installed. It defines `run`, which the second cell uses.
 - `cluster/run_cell.py` runs every script for one model size, the most important first.
-  Set `SIZE` to `"S"`, `"B"` or `"L"` and `SET` to the screening result. A run that already
-  finished is skipped, so after a session ends the same cell continues where it stopped. At
-  the end it packs the results into `~/runs_results.zip` (numbers, logs, quick figures) and
-  `~/runs_arrays.zip` (per-pair arrays).
+  Set `SIZE` to `"S"`, `"B"` or `"L"` and `SET` to the screening result. Use one copy of
+  the cell per size: cells started while another is running wait their turn, so the three
+  can be queued. A run that already finished is skipped, so after a session ends the same
+  cell continues where it stopped. At the end it packs that size's results into
+  `~/runs_results_S.zip` (numbers, logs, quick figures) and `~/runs_arrays_S.zip`
+  (per-pair arrays), with the size's letter in the name. The list of runs and their
+  settings is in `cluster/run_size.py`, which the cell executes.
 
 The printed output of every step is also kept in `runs/logs/`.
 
