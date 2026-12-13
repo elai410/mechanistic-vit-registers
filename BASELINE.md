@@ -83,15 +83,15 @@ conceptual baseline on different data, not a reproduction.
 ## Run it
 
 ```bash
-SET="--fg-per-breed 2 --bg-per-scene 4 --drop-bg 3 11 --drop-fg 5"      # example numbers
+SET="--drop-bg 3 11 --drop-fg 5"      # example numbers
 python baseline.py $SET --out runs/baseline_S_reg
 python baseline.py $SET --model vit_base_patch14_reg4_dinov2.lvd142m --out runs/baseline_B_reg
-python baseline.py $SET --model vit_large_patch14_reg4_dinov2.lvd142m --amp --out runs/baseline_L_reg
+python baseline.py $SET --batch 32 --model vit_large_patch14_reg4_dinov2.lvd142m --out runs/baseline_L_reg
 ```
 
-`SET` holds the image settings and the plates and cutouts left out after screening. Use the
-same values as for `pilot.py`, so both scripts see the same composites. `PILOT.md` explains
-the screening step.
+`SET` holds the plates and cutouts left out after screening. Use the same values as for
+`pilot.py`, so both scripts see the same composites. `PILOT.md` explains the screening step
+and gives rough run times.
 
 A quick look on a small machine:
 

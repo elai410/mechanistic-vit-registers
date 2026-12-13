@@ -1,73 +1,127 @@
-# Pilot harness
+# Experiment harness
 
-Five small files that run the core of the study on a frozen DINOv2 ViT.
-Inference only: nothing is trained except linear heads on frozen features.
+The code that runs the study on a frozen DINOv2 ViT. Inference only: nothing is trained
+except linear heads and probes on frozen features.
 
 | File | What it is |
 | --- | --- |
 | `regpatch.py` | The intervention engine. Swaps a token group (CLS, registers, any set of patches) for a donor image's, at one depth or clamped across depths. Also splits a block's attention update by source group, and computes the transmitted fraction. |
-| `fbx.py` | The stimuli. Cuts animals out of Oxford-IIIT Pet with the trimaps, pastes them at a fixed place and scale onto Places365 scenes, and labels each 14 px patch as object interior, pure background or boundary. |
+| `fbx.py` | The stimuli. Cuts animals out of Oxford-IIIT Pet with the trimaps, pastes them at a fixed place and scale onto Places365 scenes, and labels each 14 px patch as object interior, pure background or boundary. Builds the test grid and the separate training composites. |
 | `stats.py` | Variance partition for the crossed design, a bootstrap that resamples animals and backgrounds (not pairs), and a verdict fixed in advance: "negligible" (90% interval inside 0.02 of zero), "used" (wholly beyond 0.05), "present" (wholly beyond 0.02 but not beyond 0.05) or "inconclusive". |
-| `test_sanity.py` | 41 invariants that must hold for any weights. Run it before trusting any number. |
-| `pilot.py` | The whole study in miniature: stored, used, replication, read-out. Writes `pilot_results.json`, `pilot_arrays.npz` (per-pair values) and three figures. |
+| `pilot.py` | The swap experiments for one model: stored, used, replication, read-out. Writes `pilot_results.json`, `pilot_arrays.npz` (per-pair values) and three quick figures. |
+| `probes.py` | Linear probes for cat or dog, breed and scene from every token at every depth, each with a shuffled-label control. |
+| `baseline.py` | Register replacement at every block, read through two heads. See `BASELINE.md`. |
+| `figures.py` | Draws the paper's tables and figures from the saved results of any set of runs. |
+| `test_sanity.py` | 52 invariants that must hold for any weights. Run it before trusting any number. |
+| `test_baseline.py`, `test_probes.py` | 35 and 24 checks, most on planted data, where the right answer is known. |
 
 ## Status: what was and was not verified
 
-**On pretrained weights (Tesla T4, 2026-12-12):** all 41 invariants pass on DINOv2 ViT-S/14
-with and without registers, and the pilot ran end to end on ViT-S/14 with registers. Its
-output is in `runs/unscreened/pilot_S_reg`. That run used every plate and cutout, before
-screening.
+**On pretrained weights (Tesla T4, 2026-12-12):** the 41 invariants that existed then pass on
+DINOv2 ViT-S/14 with and without registers, and the pilot ran end to end on ViT-S/14 with
+registers. Its output is in `runs/unscreened/pilot_S_reg` (37 cutouts on 20 plates, 400
+pairs). That run used every plate and cutout, before screening.
 
-**Offline only, with random weights:** everything added after that run: the comparison of
-registers against the sham, the read-out through the two heads, the per-pair arrays and
-`--sheets-only`.
+**Offline only, with random weights or stand-in images:** everything added after that run.
+In `pilot.py`: the fast route, the scene head, the per-register and four-patch extras, the
+comparison of registers against the sham, the read-out through the heads, the per-pair
+arrays, the checkpoints and `--sheets-only`. All of `probes.py`. `figures.py` was also run
+on the real outputs of the first runs.
 
 **Not yet run:** ViT-B and ViT-L, the models without registers, and half precision (`--amp`).
+Do not use `--amp` for results until it has been compared with full precision.
 
-## Run it (Colab with a T4 is enough)
+## Run it (Colab with a T4)
 
 ```bash
 git clone https://github.com/elai410/mechanistic-vit-registers
 cd mechanistic-vit-registers
 pip install -r requirements.txt
-python test_sanity.py --pretrained          # invariants on the real weights
+python test_sanity.py --pretrained          # invariants on the real weights, a few minutes on CPU
+python test_baseline.py
+python test_probes.py
 ```
 
-This should end with `41 of 41 checks passed`. If a check fails, stop: a hook or a mask is
-wrong and no number downstream can be trusted.
+These should end with `52 of 52`, `35 of 35` and `24 of 24 checks passed`. If a check
+fails, stop: a hook, a mask or a solver is wrong and no number downstream can be trusted.
 
-**Screen the images before any run that counts.** The next command downloads Oxford-IIIT Pet
-(about 0.8 GB) and the Places365 validation set at 256 px (about 0.5 GB), then writes
-`plates.jpg` and `animals.jpg` without loading a model. Every background plate and every
-animal cutout is shown once, with a number:
+**1. Screen the images before any run that counts.** The next command downloads Oxford-IIIT
+Pet (about 0.8 GB) and the Places365 validation set at 256 px (about 0.5 GB), then writes
+`plates.jpg` (40 plates) and `animals.jpg` (74 cutouts) without loading a model. Every
+plate and every cutout is shown once, with a number:
 
 ```bash
-python pilot.py --sheets-only --fg-per-breed 2 --bg-per-scene 4 --out runs/screen
+python pilot.py --sheets-only --out runs/screen
 ```
 
 Leave out any plate that shows an animal or a person, and any cutout with a hole or a bad
 outline, by passing their numbers to every later run. The numbers stay valid as long as
-`--seed`, `--fg-per-breed` and `--bg-per-scene` stay the same. Use the same lists for every
-model, so all models see the same images:
+`--seed`, `--fg-per-breed` and `--bg-per-scene` are left at their defaults (2 cutouts per
+breed, 4 plates per scene). Use the same lists for every script and every model, so they all
+see the same images:
 
 ```bash
-SET="--fg-per-breed 2 --bg-per-scene 4 --drop-bg 3 11 --drop-fg 5"      # example numbers
-python pilot.py $SET --out runs/pilot_S_reg                                               # ViT-S/14 with registers
-python pilot.py $SET --model vit_small_patch14_dinov2.lvd142m --out runs/pilot_S_noreg    # ViT-S/14 without
-python pilot.py $SET --model vit_large_patch14_reg4_dinov2.lvd142m --amp --pairs 200 --site-step 2 --out runs/pilot_L_reg
-python pilot.py $SET --model vit_large_patch14_dinov2.lvd142m      --amp --pairs 200 --site-step 2 --out runs/pilot_L_noreg
+SET="--drop-bg 3 11 --drop-fg 5"      # example numbers
 ```
 
-`contact_sheet.jpg` shows a corner of the final grid, and `pilot_results.json` records the
-file names that were used. The three sheets are made of dataset photos and are not kept in
-the repository.
+**2. ViT-S/14, with and without registers.**
+
+```bash
+python pilot.py    $SET --pairs 1000 --out runs/pilot_S_reg
+python pilot.py    $SET --pairs 1000 --model vit_small_patch14_dinov2.lvd142m --out runs/pilot_S_noreg
+python baseline.py $SET --out runs/baseline_S_reg
+python probes.py   $SET --out runs/probes_S_reg
+python probes.py   $SET --model vit_small_patch14_dinov2.lvd142m --out runs/probes_S_noreg
+```
+
+**3. ViT-B/14.** The same five commands with `vit_base_patch14_reg4_dinov2.lvd142m` and
+`vit_base_patch14_dinov2.lvd142m`, and `B` in the folder names.
+
+**4. ViT-L/14.** Every second site, fewer pairs and smaller batches:
+
+```bash
+python pilot.py    $SET --pairs 500 --site-step 2 --batch 50 --model vit_large_patch14_reg4_dinov2.lvd142m --out runs/pilot_L_reg
+python pilot.py    $SET --pairs 500 --site-step 2 --batch 50 --model vit_large_patch14_dinov2.lvd142m      --out runs/pilot_L_noreg
+python baseline.py $SET --batch 32 --model vit_large_patch14_reg4_dinov2.lvd142m --out runs/baseline_L_reg
+python probes.py   $SET --site-step 2 --batch 64 --model vit_large_patch14_reg4_dinov2.lvd142m --out runs/probes_L_reg
+python probes.py   $SET --site-step 2 --batch 64 --model vit_large_patch14_dinov2.lvd142m      --out runs/probes_L_noreg
+```
+
+**5. Figures and tables.**
+
+```bash
+python figures.py runs --skip unscreened screen --out figures
+```
+
+**How long it takes.** These are estimates, scaled from the one timed run (ViT-S/14, 400
+pairs, 15 minutes on the slow route). The fast route does about a quarter of the work, and
+its speed on a GPU has not been measured yet. The pilot prints a line after every batch of
+pairs, so the first minutes of a run tell you how long it will take.
+
+| Model | `pilot.py` with registers | without | `baseline.py` | `probes.py` |
+| --- | --- | --- | --- | --- |
+| ViT-S/14, 1,000 pairs | about 15 min | about 10 min | about 10 min | a few minutes |
+| ViT-B/14, 1,000 pairs | about 40 min | about 25 min | about 25 min | about 5 min |
+| ViT-L/14, 500 pairs, every second site | about 75 min | about 45 min | about 70 min | about 10 min |
+
+If GPU time is short, run in this order: everything for ViT-S, the two pilots for ViT-B, the
+pilot for ViT-L with registers, then the rest.
+
+`pilot_results.json` is rewritten after each part of a run (stored, then each kind of pair),
+so a run that is cut off keeps what it finished, and `figures.py` draws what is there.
+
+`contact_sheet.jpg` shows a corner of the final grid, and each results file records the
+file names that were used. The sheets are made of dataset photos and are not kept in the
+repository.
 
 If the Places server is slow, pass your own plates with `--bg-dir plates/`, where `plates/`
-holds one sub-folder per scene category (for example `plates/kitchen/*.jpg`).
+holds one sub-folder per scene category (for example `plates/kitchen/*.jpg`). The scene head
+and the probes need about 10 more plates per category than the test grid uses.
 
-`python pilot.py --synthetic` is a smoke test with random weights. Its numbers mean nothing.
+`python pilot.py --synthetic` and `python probes.py --synthetic` are smoke tests with random
+weights. Their numbers mean nothing.
 
-## How to read the output
+## How to read the pilot's output
 
 **Sites.** Site `l` is the residual stream entering block `l`. Site `L` is the output.
 **Single** swaps a group once. **Clamp** holds it at the donor's values at the input of
@@ -76,7 +130,14 @@ every block from that site on, so later layers cannot rewrite it.
 **Donor types.** `swap_object`: same scene, other species. `swap_scene`: same animal,
 other scene category. So the first measures object information, the second scene information.
 
-**Groups** (they partition the token sequence):
+**Two background summaries in STORED.** `bg_patches` averages each image's own background
+positions. Which positions those are depends on the animal's outline, so this summary knows a
+little about the animal before any block has run. `bg_common` averages the positions that are
+background for every cutout: at site 0 it is identical for two animals on the same plate, and
+whatever it holds about the animal later was carried there by the blocks. Use `bg_common` for
+any claim about object information in background positions.
+
+**Groups in USED** (they partition the token sequence):
 
 | Group | In `swap_object` pairs | In `swap_scene` pairs |
 | --- | --- | --- |
@@ -86,18 +147,33 @@ other scene category. So the first measures object information, the second scene
 | `pix_diff` | every other patch (the two animals) | every other patch (the two scenes) |
 | `reg_sham` | registers from an unrelated third image; a control | same |
 
-**Two read-outs.** The main table measures the transmitted fraction on the CLS embedding.
-The table `read through the heads` measures the same fraction on what two linear heads read
-from that embedding: the cat-versus-dog log-odds and the breed logits. The heads are the
-ones `baseline.py` uses, fitted once on clean Oxford-IIIT Pet trainval photos and then
-frozen. An embedding can move without either head noticing, so a claim should name its
-read-out. Under that table, one line gives the breed accuracy after each swap and how often
-the breed answer equals the one given for the donor image. On scene swaps the two images
-show the same animal, so there the heads measure how much the scene changes the answer
-about the animal, and through which tokens.
+**Two kinds of read-out.** The main table measures the transmitted fraction on the CLS
+embedding. The table `read through the heads` measures the same fraction on what three
+linear heads read from that embedding: the cat-versus-dog log-odds, the breed logits and
+the scene logits. An embedding can move without a head noticing, so a claim should name its
+read-out.
 
-**Built-in checks you should see in the table.**
+- The cat-versus-dog and breed heads are the ones `baseline.py` uses, fitted once on clean
+  Oxford-IIIT Pet trainval photos and then frozen.
+- The scene head is fitted on training composites: trainval cutouts pasted on plates of the
+  same ten scene categories that the test grid never shows. The run prints its accuracy on
+  the clean test grid.
+- Under the table, one line gives the accuracy after each swap and how often the answer
+  equals the one given for the donor image: the breed answer when the animal differs, the
+  scene answer when the scene differs.
 
+**Extras under each table.**
+
+- `each register alone`: one register at a time is held at the donor's values from the first
+  site on, with its own sham. It shows whether one register carries what the four carry
+  together.
+- `four patches`: four patches drawn at random from the pixel-identical group, held the same
+  way. It is a group of the same size as the four registers, for comparison.
+
+**Built-in checks you should see.**
+
+- The `sanity` line prints `PASS`. Its last entry compares the fast route with running the
+  whole model again, for every group, mode and site of the run.
 - `pix_diff/single` at site 0 is exactly 1.000 and `pix_same/single` at site 0 is exactly 0.000.
 - `reg` at site 0 is exactly 0.000. Registers start as the same learned vectors in every image.
 - `cls/single` at the last site is exactly 1.000.
@@ -112,10 +188,9 @@ about the animal, and through which tokens.
 
 1. *Stored.* Is a register mostly constant (`const` near 1)? Of the part that varies, how
    much follows the animal (`fg`) and how much the scene (`bg`)?
-2. *Used.* Is `reg` under 0.02 at every site, single and clamped? Is `registers minus sham`
-   above zero? Does the positive-control line show large numbers for the same swaps?
-   Registers that moved most of the way to the donor's while the output stayed put is what
-   "stored but not used" looks like.
+2. *Used.* Is `reg` under 0.02 at every site, single and clamped, or beyond 0.05? Is
+   `registers minus sham` above zero? Does the scene head follow a register swap when the
+   scene differs, while the breed head ignores one when the animal differs?
 3. *Lazy aggregation.* In `swap_object`, is `pix_same` above zero at middle sites? Those
    positions show the same pixels in both images, so anything they transmit is object
    information that leaked into background positions. Compare with and without registers,
@@ -125,11 +200,55 @@ about the animal, and through which tokens.
 5. *Read-out.* `mass reg` is how much CLS attends to registers per block. `const reg`
    near 1 means CLS receives almost the same vector from registers in every image.
 
-## Go or no-go after the pilot
+## Probes
 
-- Any failed invariant: stop and fix. Nothing downstream is meaningful.
+`probes.py` measures the other half of "stored": whether a label can be read from a token
+with a linear classifier. For every site and every token summary (CLS, each register, the
+mean of the object's patches, the mean of the pure-background patches) it fits a probe for
+cat or dog, for the breed and for the scene category. The background is summarized twice, as
+in the pilot (`bg_patches` and `bg_common`), and the figures draw `bg_common`.
+
+- **Training and test images share nothing.** Probes are fitted on the training composites
+  (trainval cutouts on plates outside the test grid) and scored on the test grid. Every test
+  image shows an animal and a plate the probe has not seen, so memorizing images cannot help.
+- **Control.** Each probe is fitted again after its labels were shuffled between animals
+  (between plates, for the scene), five times. The control shows what a probe scores when the
+  token offers nothing, and it would expose a leak between training and test images.
+- **What to look for.** At site 0 the CLS token and the registers are the same in every
+  image, so their probes must sit at chance. So must the animal probes on `bg_common`. A token holds a label when its probe beats the
+  control by a clear margin. The rule fixed in advance for registers: 10 points over the
+  control, for the breed or for the scene, at some site past the first. The run prints the
+  largest gap per register, with the lower end of its interval.
+
+The classifier is multinomial logistic regression with the objective of scikit-learn's
+`LogisticRegression(C=1)`, solved for all tokens of a site at once. `test_probes.py` checks
+it against scikit-learn.
+
+## Figures
+
+`figures.py` reads the results files and draws everything again from the saved numbers.
+
+| Output | Shows |
+| --- | --- |
+| `table1_baseline.md`, `fig1_baseline.png` | the baseline: accuracy under each replacement, and the change from clean against the preset margin |
+| `fig2_stored.png` | constant share of each token, and how the rest splits between animal and scene, by depth |
+| `fig2_probes.png` | probe accuracy by depth for each token, with the controls |
+| `fig3_used.png` | transmitted fraction by depth for every token group |
+| `fig4_registers.png` | registers against the sham, their difference, and the final-register control |
+| `fig5_lazy.png` | patches with identical pixels, in the models with and without registers |
+| `fig6_heads.png` | the same swaps read through the three heads |
+| `table_used.md` | the headline numbers behind figures 3 to 6 |
+
+Each figure has a `.csv` next to it with the values it shows. Colors mean the same thing in
+every figure: CLS blue, registers orange, object patches green, background patches yellow,
+and the sham and other references gray.
+
+## Go or no-go after a run
+
+- Any failed invariant or a `sanity: FAIL` line: stop and fix. Nothing downstream is meaningful.
 - `pix_diff` and `cls` do not show the exact values above: the masks or sites are wrong.
-- All of the above hold: scale up to the full design.
+- The scene head's accuracy on the clean test grid is low (under about 0.8): its swap
+  results say little, so report the embedding-level numbers instead.
 
 ## Design choices worth knowing
 
@@ -139,6 +258,11 @@ about the animal, and through which tokens.
   The same cutout appears in many pairs, so pairs are not independent.
 - Clamping stops at the input of the last block. Clamping the output site would overwrite
   the answer itself.
+- The fast route. A swap that starts at site `s` leaves everything before `s` clean, and
+  donors are never edited. So each batch records its clean streams once, and every swap
+  continues from the recipients' stream at `s` and copies from the donors' recorded streams.
+  The result is the same as running the whole model again; `--full-run` does exactly that,
+  for cross-checking.
 - Object-interior patches require every pixel to have alpha exactly 1, and pure-background
   patches require alpha exactly 0. That is what makes "pixel-identical" literally true.
 - Only trimap value 1 counts as animal. The undecided border (value 3) is treated as background.
