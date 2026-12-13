@@ -3,7 +3,7 @@
 import os, json, zipfile
 assert "run" in globals() and "REPO" in globals(), "Run the four setup lines first in this session."
 
-SIZE = "B"                               # "B" now; "L" later if its check is flagged too
+SIZE = globals().get("ROUTE_CHECK_SIZE", "B")   # set ROUTE_CHECK_SIZE = "L" (or "S") before running this file for another size
 SET = "--drop-bg 2 4 10 16 20 29 31 33 34 35 36 --drop-fg 2 9 13 16 21 36 48 63 66"
 
 name = {"S": "small", "B": "base", "L": "large"}[SIZE]
