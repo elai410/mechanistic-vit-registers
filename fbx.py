@@ -33,6 +33,24 @@ DEFAULT_SCENES = [
 INDOOR = {"/k/kitchen", "/l/living_room", "/b/bedroom", "/c/corridor", "/s/staircase"}
 
 
+def indoor_scenes(bg_dir: Optional[str] = None, n_synthetic: int = 0) -> np.ndarray:
+    """For every scene number the plate loaders hand out, True if the category is indoors.
+
+    Places365 plates are numbered in the order of DEFAULT_SCENES. Plates from a folder are
+    numbered by sub-folder name in alphabetical order, and count as indoor when the name is
+    one of the indoor categories above. In the synthetic smoke test scene 0 plays the indoor role.
+    """
+    if n_synthetic:
+        return np.arange(n_synthetic) == 0
+    if bg_dir:
+        import os
+
+        names = sorted(d for d in os.listdir(bg_dir) if os.path.isdir(os.path.join(bg_dir, d)))
+        short = {s.rsplit("/", 1)[-1] for s in INDOOR}
+        return np.array([n in short for n in names])
+    return np.array([s in INDOOR for s in DEFAULT_SCENES])
+
+
 # --------------------------------------------------------------------------------------
 # Foregrounds
 # --------------------------------------------------------------------------------------
