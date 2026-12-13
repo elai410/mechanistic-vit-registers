@@ -73,7 +73,7 @@ def get_args():
     ap.add_argument("--margin", type=float, default=0.01, help="'flat' means within this many accuracy units of clean")
     ap.add_argument("--boot", type=int, default=2000, help="bootstrap resamples")
     ap.add_argument("--fg-per-breed", type=int, default=2, help="composites: animal cutouts per breed")
-    ap.add_argument("--bg-per-scene", type=int, default=2, help="composites: plates per scene category")
+    ap.add_argument("--bg-per-scene", type=int, default=4, help="composites: plates per scene category")
     ap.add_argument("--bg-dir", default=None, help="composites: your own plates, one sub-folder per scene")
     ap.add_argument("--drop-bg", type=int, nargs="*", default=[], help="composites: plate numbers to leave out")
     ap.add_argument("--drop-fg", type=int, nargs="*", default=[], help="composites: cutout numbers to leave out")
@@ -187,6 +187,37 @@ class Heads:
         y_br = torch.as_tensor(breed, device=self.device)
         margin = torch.where(y_sp == self._sp_classes[1], d, -d)              # logit of the true species minus the other
         return {"correct_sp": pred_sp == y_sp, "correct_br": pred_br == y_br, "pred_sp": pred_sp, "pred_br": pred_br, "margin": margin}
+
+
+class LinearHead:
+    """One linear head on standardized clean CLS features, for any labels (used for the scene category).
+
+    Built like the two heads above: fitted once on clean features, then frozen.
+    """
+
+    def __init__(self, Z: np.ndarray, y: np.ndarray, C: float, device: str):
+        from sklearn.linear_model import LogisticRegression
+
+        self.mu = Z.mean(0)
+        self.sd = np.maximum(Z.std(0), 1e-6)
+        X = (Z - self.mu) / self.sd
+        clf = LogisticRegression(C=C, max_iter=5000).fit(X, y)
+        self.train_acc = float(clf.score(X, y))
+        t = lambda a: torch.as_tensor(np.asarray(a), dtype=torch.float32, device=device)
+        self._mu, self._sd = t(self.mu), t(self.sd)
+        W, b = clf.coef_, clf.intercept_
+        if W.shape[0] == 1:                                          # two classes: scikit-learn keeps one row
+            W, b = np.concatenate([-W, W]) / 2, np.concatenate([-b, b]) / 2
+        self._W, self._b = t(W), t(b)
+        self._classes = torch.as_tensor(clf.classes_, device=device)
+        self.device = device
+
+    def logits(self, z: torch.Tensor) -> torch.Tensor:
+        """Class logits, shape (n, classes), for embeddings z."""
+        return ((z - self._mu) / self._sd) @ self._W.T + self._b
+
+    def predict(self, z: torch.Tensor) -> torch.Tensor:
+        return self._classes[self.logits(z).argmax(-1)]
 
 
 # --------------------------------------------------------------------------------------

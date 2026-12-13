@@ -157,6 +157,16 @@ class FBX:
         """Interior object patches of the given foregrounds. (n, P) bool."""
         return self.fg_interior[np.asarray(f)]
 
+    def common_background(self, *others: "FBX") -> torch.Tensor:
+        """Positions that show pure background for every foreground of this set (and of the others). (P,) bool.
+
+        At these positions two images on the same plate are pixel-identical whatever the animal.
+        """
+        keep = self.bg_pure.all(0)
+        for o in others:
+            keep = keep & o.bg_pure.all(0)
+        return keep
+
     # -- pair sampling -------------------------------------------------------------------
     def pairs_delta_fg(self, n: int, seed: int = 0, cross_species: bool = True) -> Dict[str, np.ndarray]:
         """Pairs that share the background and differ in the animal.
@@ -293,11 +303,14 @@ def load_places_backgrounds(
     canvas: int = 224,
     seed: int = 0,
     download: bool = True,
+    exclude: Sequence[str] = (),
 ) -> Tuple[np.ndarray, List[int], List[str]]:
     """Background plates from the Places365 validation set (256 px version, about 0.5 GB).
 
     Returns (rgb (B, S, S, 3) float32, scene index per plate, file name per plate).
     Look at the contact sheet afterwards and drop any plate that shows an animal or person.
+    ``exclude`` lists file names that must not be drawn, so that a second set of plates
+    shares none with the first.
     """
     from torchvision.datasets import Places365
 
@@ -311,9 +324,14 @@ def load_places_backgrounds(
         raise KeyError(f"scene names not in Places365: {missing}. Examples of valid names: {ds.classes[:8]}")
     targets = np.asarray(ds.targets)
     rng = np.random.default_rng(seed)
+    skip = set(exclude)
     rgb, scene, uid = [], [], []
     for k, name in enumerate(scenes):
         idxs = np.nonzero(targets == ds.class_to_idx[name])[0]
+        if skip:
+            idxs = np.array([i for i in idxs if str(ds.imgs[int(i)][0]).split("/")[-1] not in skip], dtype=np.int64)
+        if len(idxs) < per_scene:
+            raise ValueError(f"scene {name!r} has {len(idxs)} usable images, need {per_scene}")
         for idx in rng.choice(idxs, size=per_scene, replace=False):
             path, _ = ds.imgs[int(idx)]
             im = Image.open(path).convert("RGB").resize((canvas, canvas), Image.BICUBIC)
@@ -328,13 +346,15 @@ def load_folder_backgrounds(
     per_scene: int = 2,
     canvas: int = 224,
     seed: int = 0,
+    exclude: Sequence[str] = (),
 ) -> Tuple[np.ndarray, List[int], List[str]]:
     """Background plates from your own folder, one sub-folder per scene category.
 
         folder/kitchen/*.jpg, folder/beach/*.jpg, ...
 
     Use this if the Places365 server is slow, or to supply hand-picked plates.
-    Returns the same triple as ``load_places_backgrounds``.
+    Returns the same triple as ``load_places_backgrounds``. ``exclude`` lists plates
+    (as "scene/file") that must not be drawn.
     """
     import os
 
@@ -343,17 +363,88 @@ def load_folder_backgrounds(
     if not scenes:
         raise FileNotFoundError(f"no scene sub-folders found in {folder}")
     rng = np.random.default_rng(seed)
+    skip = set(exclude)
     rgb, scene, uid = [], [], []
     for k, name in enumerate(scenes):
         files = sorted(f for f in os.listdir(os.path.join(folder, name)) if f.lower().endswith(exts))
+        if skip:
+            files = [f for f in files if f"{name}/{f}" not in skip]
         if len(files) < per_scene:
-            raise ValueError(f"scene {name!r} has {len(files)} images, need {per_scene}")
+            raise ValueError(f"scene {name!r} has {len(files)} usable images, need {per_scene}")
         for f in rng.choice(files, size=per_scene, replace=False):
             im = Image.open(os.path.join(folder, name, f)).convert("RGB").resize((canvas, canvas), Image.BICUBIC)
             rgb.append(np.asarray(im, dtype=np.float32) / 255.0)
             scene.append(k)
             uid.append(f"{name}/{f}")
     return np.stack(rgb), scene, uid
+
+
+# --------------------------------------------------------------------------------------
+# The two image sets every experiment uses
+# --------------------------------------------------------------------------------------
+def load_test_set(
+    root: str,
+    fg_per_breed: int,
+    bg_per_scene: int,
+    bg_dir: Optional[str] = None,
+    drop_fg: Sequence[int] = (),
+    drop_bg: Sequence[int] = (),
+    seed: int = 0,
+    device: str = "cpu",
+) -> Tuple["FBX", Dict[str, list]]:
+    """The test grid: test-split cutouts on the screened plates.
+
+    drop_fg and drop_bg are the numbers printed on animals.jpg and plates.jpg. Also returns
+    a small record: the file names of every candidate plate, dropped or not (so a training
+    set can avoid them), and the sheet numbers of the plates and cutouts that were kept.
+    """
+    fgs = load_pet_foregrounds(root, split="test", per_breed=fg_per_breed, seed=seed)
+    if bg_dir:
+        bg_rgb, bg_scene, bg_uid = load_folder_backgrounds(bg_dir, per_scene=bg_per_scene, seed=seed)
+    else:
+        bg_rgb, bg_scene, bg_uid = load_places_backgrounds(root, DEFAULT_SCENES, per_scene=bg_per_scene, seed=seed)
+    kb = [i for i in range(len(bg_uid)) if i not in set(drop_bg)]
+    kf = [i for i in range(len(fgs)) if i not in set(drop_fg)]
+    data = FBX([fgs[i] for i in kf], bg_rgb[kb], [bg_scene[i] for i in kb], [bg_uid[i] for i in kb], device=device)
+    return data, {"candidate_plates": list(bg_uid), "kept_plates": kb, "kept_cutouts": kf}
+
+
+def load_training_set(
+    root: str,
+    test_bg_uid: Sequence[str],
+    per_breed: int = 6,
+    per_scene: int = 10,
+    plates_per_animal: int = 12,
+    bg_dir: Optional[str] = None,
+    seed: int = 0,
+    device: str = "cpu",
+) -> Tuple["FBX", np.ndarray, np.ndarray]:
+    """Composites for fitting heads and probes. They share no animal and no plate with the test grid.
+
+    Animals come from the trainval split of Oxford-IIIT Pet (the test grid uses the test
+    split). Plates are drawn from the same scene categories, leaving out every candidate
+    plate of the test grid, so scene numbers mean the same thing in both sets. Each animal
+    is placed on ``plates_per_animal`` plates drawn at random.
+
+    Returns (data, f, b): the training images are data.images(f, b).
+    """
+    fgs = load_pet_foregrounds(root, split="trainval", per_breed=per_breed, seed=seed + 1000)
+    if bg_dir:
+        bg_rgb, bg_scene, bg_uid = load_folder_backgrounds(bg_dir, per_scene=per_scene, seed=seed + 1000, exclude=test_bg_uid)
+    else:
+        bg_rgb, bg_scene, bg_uid = load_places_backgrounds(root, DEFAULT_SCENES, per_scene=per_scene, seed=seed + 1000, exclude=test_bg_uid)
+    data = FBX(fgs, bg_rgb, bg_scene, bg_uid, device=device)
+    f, b = sample_cells(data.F, data.B, plates_per_animal, seed=seed + 1001)
+    return data, f, b
+
+
+def sample_cells(F: int, B: int, per_fg: int, seed: int = 0) -> Tuple[np.ndarray, np.ndarray]:
+    """Index lists (f, b) that put every foreground on ``per_fg`` distinct backgrounds, drawn at random."""
+    rng = np.random.default_rng(seed)
+    k = min(per_fg, B)
+    f = np.repeat(np.arange(F), k)
+    b = np.concatenate([rng.choice(B, size=k, replace=False) for _ in range(F)])
+    return f, b
 
 
 # --------------------------------------------------------------------------------------
