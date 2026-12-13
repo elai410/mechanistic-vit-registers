@@ -15,9 +15,10 @@ except linear heads and probes on frozen features.
 | `mechanism.py` | Edits only what CLS receives from the registers through attention: dropped, forbidden, replaced by its mean or by another image's. See "Remove versus replace" below. |
 | `unread.py` | Tests whether registers that transmit nothing are unread or a redundant copy: erases part of the animal, swaps groups jointly, swaps everything but the registers. See "Unread or redundant" below. |
 | `tokens.py` | Swaps one background token at a time: the map of where object information sits outside the object, dose curves, outliers, and whether attention, norm or similarity to CLS predict it. See "Single tokens" below. |
+| `gate.py` | Learns one gate per block and register on what CLS (or CLS and the patches) take from the registers, to find which reads the output needs. See "Learned read gates" below. |
 | `figures.py` | Draws the paper's tables and figures from the saved results of any set of runs. |
 | `test_sanity.py` | 52 invariants that must hold for any weights. Run it before trusting any number. |
-| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py`, `test_tokens.py` | 35, 24, 32, 26, 21 and 16 checks, most on planted data, where the right answer is known. |
+| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py`, `test_tokens.py`, `test_gate.py` | 35, 24, 32, 26, 21, 16 and 15 checks, most on planted data, where the right answer is known. |
 
 ## Status: what was and was not verified
 
@@ -29,7 +30,7 @@ pairs). That run used every plate and cutout, before screening.
 **Offline only, with random weights or stand-in images:** everything added after that run.
 In `pilot.py`: the fast route, the scene head, the per-register and four-patch extras, the
 comparison of registers against the sham, the read-out through the heads, the per-pair
-arrays, the checkpoints and `--sheets-only`. All of `probes.py`, `shortcut.py`, `mechanism.py`, `unread.py` and `tokens.py`.
+arrays, the checkpoints and `--sheets-only`. All of `probes.py`, `shortcut.py`, `mechanism.py`, `unread.py`, `tokens.py` and `gate.py`.
 `figures.py` was also run on the real outputs of the first runs.
 
 **Not yet run:** ViT-B and ViT-L, the models without registers, and half precision (`--amp`).
@@ -48,10 +49,11 @@ python test_shortcut.py
 python test_mechanism.py
 python test_unread.py
 python test_tokens.py
+python test_gate.py
 ```
 
-These should end with `52 of 52`, `35 of 35`, `24 of 24`, `32 of 32`, `26 of 26`, `21 of 21` and
-`16 of 16 checks passed`. If a check
+These should end with `52 of 52`, `35 of 35`, `24 of 24`, `32 of 32`, `26 of 26`, `21 of 21`,
+`16 of 16` and `15 of 15 checks passed`. If a check
 fails, stop: a hook, a mask or a solver is wrong and no number downstream can be trusted.
 
 **1. Screen the images before any run that counts.** The next command downloads Oxford-IIIT
@@ -120,7 +122,15 @@ python tokens.py $SET --out runs/tokens_S_reg
 python tokens.py $SET --model vit_small_patch14_dinov2.lvd142m --out runs/tokens_S_noreg
 ```
 
-**8. Figures and tables.**
+**8. Learned read gates** (optional). One run per model with registers. This is the only
+script that trains anything through the model, so it is the slowest. For ViT-L use
+`--batch 16 --epochs 2 --multiples 0.1 1 --random-sets 2`:
+
+```bash
+python gate.py $SET --out runs/gate_S_reg
+```
+
+**9. Figures and tables.**
 
 ```bash
 python figures.py runs --skip unscreened screen --out figures
@@ -153,6 +163,28 @@ and the probes need about 10 more plates per category than the test grid uses.
 
 `python pilot.py --synthetic` and `python probes.py --synthetic` are smoke tests with random
 weights. Their numbers mean nothing.
+
+## On the Yale cluster
+
+The runs from Dec 13 on use the course partition of the Yale research computing cluster,
+through the Jupyter app of the course portal. Launch form: partition `education_gpu`, 1 GPU
+per node, 4 cores, 8 GiB per core, up to 6 hours. A session whose hours reach past a
+maintenance window does not start.
+
+`cluster/` holds two notebook cells. Paste each into a cell of one notebook.
+
+- `cluster/setup_cell.py` clones or updates this repository in the home folder, builds a
+  Python environment in `~/registers_env` if the notebook's own lacks the packages, checks
+  the GPU, runs the three core test suites on the real weights and writes the screening
+  sheets. It can be run again at any time and takes about two minutes once everything is
+  installed. It defines `run`, which the second cell uses.
+- `cluster/run_cell.py` runs every script for one model size, the most important first.
+  Set `SIZE` to `"S"`, `"B"` or `"L"` and `SET` to the screening result. A run that already
+  finished is skipped, so after a session ends the same cell continues where it stopped. At
+  the end it packs the results into `~/runs_results.zip` (numbers, logs, quick figures) and
+  `~/runs_arrays.zip` (per-pair arrays).
+
+The printed output of every step is also kept in `runs/logs/`.
 
 ## How to read the pilot's output
 
@@ -376,6 +408,39 @@ line confirms that a swap there changes nothing.
   anyone uses: a token that differs more has more to transmit.
 
 Compare the runs with and without registers. This script reads the CLS embedding only.
+
+## Learned read gates
+
+`gate.py` puts a gate on every read of a register: one number per block and register that
+scales what the reader tokens take from that register through attention. The model is
+frozen. The gates are trained on the training composites to keep the CLS embedding where
+the clean model puts it, under a penalty that pushes every gate toward zero. The penalty
+weights are multiples (0.03 to 3) of the error that closing every gate causes on training
+images, so the sweep sits where open and closed reads cost about the same. One training per
+weight and per set of readers:
+
+- `cls`: only what CLS takes from the registers is gated.
+- `cls+patches`: what CLS and every patch token take is gated.
+
+After training, a gate above 0.5 counts as open, and the model with these binary gates is
+scored on the test grid. Columns: how many of the gates are open, the error of the CLS
+embedding against the clean model (squared distance as a share of the squared length, with
+a 90% interval), its cosine, the error of the patch tokens (reported, never trained on) and
+the accuracy of the three heads. Two references sit next to each learned set: every gate
+closed, and random sets with as many open gates.
+
+What to look for:
+
+- How few reads can stay open before the error grows, and in which blocks they sit (the
+  lines "open gates per block").
+- Whether the learned sets beat random sets of the same size. If they do not, no read is
+  special.
+- Whether `cls` closes for free while `cls+patches` does not. That would mean the registers
+  act on the patch tokens and reach CLS only through them.
+
+Built-in check: with every gate open the model is unchanged (`check ... PASS`). The gates
+are a measuring device. Nothing about the model is improved or retrained, which is what
+separates this from the selective aggregation of LaSt-ViT.
 
 ## Figures
 

@@ -533,6 +533,59 @@ class ValuePathOverride:
         return False
 
 
+class GatedReads:
+    """Scale what reader tokens take from each register through attention, block by block.
+
+    gates    (L, R) tensor, one value per block and register. 1 leaves the read as it is,
+             0 removes it, values between scale it. The tensor may require gradients, so the
+             gates can be learned while the model stays frozen.
+    readers  (N,) bool, the tokens whose reads are gated (for example CLS alone, or CLS and
+             all patch tokens)
+
+    Only the registers' part of each block's attention update to the readers is scaled.
+    Attention to other tokens, and every other token's update, stay as they are. With all
+    gates at 1 the model is unchanged; with all gates at 0 and CLS as the only reader this is
+    ValuePathOverride(mode='zero') applied in every block.
+
+    Use as a context manager around ``model.forward_features``.
+    """
+
+    def __init__(self, ic: "Interchange", gates: Tensor, readers: Tensor):
+        assert gates.shape == (ic.L, ic.layout.n_reg), f"gates must have shape {(ic.L, ic.layout.n_reg)}"
+        self.ic, self.gates, self.readers = ic, gates, readers.bool()
+        self._orig: List = []
+
+    def _make(self, l: int):
+        blk = self.ic.blocks[l]
+        reg_idx = torch.tensor(self.ic.layout.reg_indices)
+
+        def forward(x: Tensor, *args, **kwargs) -> Tensor:
+            logits, v = _attention_parts(blk, x)
+            attn = logits.softmax(dim=-1)
+            full = _project(blk, attn @ v) + blk.ls1(blk.attn.proj.bias)          # (B, N, D), the block's own update
+            ridx = self.readers.to(x.device).nonzero().squeeze(-1)
+            rg = reg_idx.to(x.device)
+            w = attn[:, :, ridx][:, :, :, rg]                                     # (B, H, Q, R) attention of the readers to each register
+            scale = (self.gates[l].to(device=x.device, dtype=w.dtype) - 1.0)      # (R,) zero where the gate is open
+            delta = _project(blk, (w * scale) @ v[:, :, rg])                      # (B, Q, D) change of the readers' update
+            edit = torch.zeros_like(full).index_add(1, ridx, delta)
+            x = x + blk.drop_path1(full + edit)
+            return x + blk.drop_path2(blk.ls2(blk.mlp(blk.norm2(x))))
+
+        return forward
+
+    def __enter__(self):
+        self._orig = [blk.forward for blk in self.ic.blocks]
+        for l, blk in enumerate(self.ic.blocks):
+            blk.forward = self._make(l)
+        return self
+
+    def __exit__(self, *exc):
+        for blk, f in zip(self.ic.blocks, self._orig):
+            blk.forward = f
+        return False
+
+
 # --------------------------------------------------------------------------------------
 # Metrics
 # --------------------------------------------------------------------------------------
