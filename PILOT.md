@@ -12,9 +12,10 @@ except linear heads and probes on frozen features.
 | `probes.py` | Linear probes for cat or dog, breed and scene from every token at every depth, each with a shuffled-label control. |
 | `baseline.py` | Register replacement at every block, read through two heads. See `BASELINE.md`. |
 | `shortcut.py` | Plants a background shortcut in a cat-versus-dog head and traces which tokens carry it. See "The shortcut route" below. |
+| `mechanism.py` | Edits only what CLS receives from the registers through attention: dropped, forbidden, replaced by its mean or by another image's. See "Remove versus replace" below. |
 | `figures.py` | Draws the paper's tables and figures from the saved results of any set of runs. |
 | `test_sanity.py` | 52 invariants that must hold for any weights. Run it before trusting any number. |
-| `test_baseline.py`, `test_probes.py`, `test_shortcut.py` | 35, 24 and 32 checks, most on planted data, where the right answer is known. |
+| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py` | 35, 24, 32 and 26 checks, most on planted data, where the right answer is known. |
 
 ## Status: what was and was not verified
 
@@ -26,7 +27,7 @@ pairs). That run used every plate and cutout, before screening.
 **Offline only, with random weights or stand-in images:** everything added after that run.
 In `pilot.py`: the fast route, the scene head, the per-register and four-patch extras, the
 comparison of registers against the sham, the read-out through the heads, the per-pair
-arrays, the checkpoints and `--sheets-only`. All of `probes.py` and all of `shortcut.py`.
+arrays, the checkpoints and `--sheets-only`. All of `probes.py`, `shortcut.py` and `mechanism.py`.
 `figures.py` was also run on the real outputs of the first runs.
 
 **Not yet run:** ViT-B and ViT-L, the models without registers, and half precision (`--amp`).
@@ -42,9 +43,10 @@ python test_sanity.py --pretrained          # invariants on the real weights, a 
 python test_baseline.py
 python test_probes.py
 python test_shortcut.py
+python test_mechanism.py
 ```
 
-These should end with `52 of 52`, `35 of 35`, `24 of 24` and `32 of 32 checks passed`. If a check
+These should end with `52 of 52`, `35 of 35`, `24 of 24`, `32 of 32` and `26 of 26 checks passed`. If a check
 fails, stop: a hook, a mask or a solver is wrong and no number downstream can be trusted.
 
 **1. Screen the images before any run that counts.** The next command downloads Oxford-IIIT
@@ -97,7 +99,14 @@ python shortcut.py $SET --out runs/shortcut_S_reg
 python shortcut.py $SET --model vit_small_patch14_dinov2.lvd142m --out runs/shortcut_S_noreg
 ```
 
-**6. Figures and tables.**
+**6. Remove versus replace** (optional). One run per model with registers. For ViT-L add
+`--batch 50`:
+
+```bash
+python mechanism.py $SET --out runs/mechanism_S_reg
+```
+
+**7. Figures and tables.**
 
 ```bash
 python figures.py runs --skip unscreened screen --out figures
@@ -269,6 +278,39 @@ images of a pair, which is then near the balanced head's.
 Two limits. The heads standardize every feature, so how hard a head leans on the scene
 depends on how many feature directions carry it, and one training draw is used per bias.
 The intervals cover the choice of test animals and plates, not the draw of training images.
+
+## Remove versus replace
+
+`mechanism.py` looks at one quantity: the part of a block's attention update that flows from
+the registers into CLS. It edits that part in the last 1, 2, 4 or all blocks and leaves the
+rest of every block alone.
+
+| Operation | What happens to the register term | Whose test it mirrors |
+| --- | --- | --- |
+| `zero` | dropped; attention to other tokens unchanged | Lappe and Giese 2025 |
+| `renorm` | forbidden; attention renormalized over the other tokens | a stricter removal |
+| `mean` | replaced by its mean over training composites | Sun et al. 2024, at the value level |
+| `donor` | replaced by the paired donor image's term | this project |
+
+Columns of the table:
+
+- `moved`: how far the CLS embedding moved, as a share of the distance between the two clean
+  images of the pair, with a 90% interval.
+- `toward donor` and `off-axis`: the part of that movement along the line to the donor's
+  embedding (the transmitted fraction) and the part across it.
+- `cosine`: between the edited and the clean embedding.
+- The accuracy of the three heads after the edit, and how often each answer changed.
+
+How to read it against the three accounts of what CLS takes from the registers:
+
+- **Constant.** `zero` and `renorm` move the embedding; `mean` and `donor` do not.
+- **Redundant.** `mean` and `donor` barely move the embedding, and the swap results show the
+  same content arriving through the patches.
+- **Off the read-out.** `mean` and `donor` move the embedding, most on scene pairs, while the
+  heads keep their answers.
+
+Built-in check: the `check` line prints `PASS`. It verifies on the run's own weights that a
+donor identical to the recipient, and each image's own term, change nothing.
 
 ## Figures
 
