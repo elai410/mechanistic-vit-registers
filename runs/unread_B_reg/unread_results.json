@@ -1,0 +1,516 @@
+{
+ "args": {
+  "model": "vit_base_patch14_reg4_dinov2.lvd142m",
+  "data": "./data",
+  "out": "runs/unread_B_reg",
+  "fg_per_breed": 2,
+  "bg_per_scene": 4,
+  "bg_dir": null,
+  "drop_bg": [
+   2,
+   4,
+   10,
+   16,
+   20,
+   29,
+   31,
+   33,
+   34,
+   35,
+   36
+  ],
+  "drop_fg": [
+   2,
+   9,
+   13,
+   16,
+   21,
+   36,
+   48,
+   63,
+   66
+  ],
+  "erase": [
+   0.0,
+   0.25,
+   0.5,
+   0.75
+  ],
+  "from_site": 1,
+  "head_train_per_breed": 0,
+  "pairs": 500,
+  "batch": 100,
+  "boot": 2000,
+  "amp": false,
+  "seed": 0,
+  "synthetic": false,
+  "random_weights": false
+ },
+ "device": "cuda",
+ "run": {
+  "python": "3.11.11",
+  "platform": "Linux-5.14.0-570.140.1.el9_6.x86_64-x86_64-with-glibc2.34",
+  "torch": "2.15.0+cu132",
+  "torchvision": "0.29.2+cu132",
+  "timm": "1.0.32",
+  "numpy": "2.4.6",
+  "sklearn": "1.9.1",
+  "scipy": "1.17.1",
+  "device": "NVIDIA RTX A5000",
+  "commit": "a8794ff2d96c56adffebdf323c11a669709ce862",
+  "uncommitted_changes": false
+ },
+ "sets": {
+  "test_cutouts": [
+   "Maine_Coon_79",
+   "Abyssinian_27",
+   "Abyssinian_2",
+   "great_pyrenees_99",
+   "english_cocker_spaniel_191",
+   "japanese_chin_69",
+   "havanese_45",
+   "pug_32",
+   "Russian_Blue_71",
+   "chihuahua_69",
+   "english_setter_74",
+   "wheaten_terrier_33",
+   "Persian_59",
+   "keeshond_57",
+   "yorkshire_terrier_51",
+   "scottish_terrier_95",
+   "scottish_terrier_41",
+   "keeshond_199",
+   "Maine_Coon_270",
+   "Sphynx_49",
+   "great_pyrenees_31",
+   "american_pit_bull_terrier_51",
+   "miniature_pinscher_23",
+   "Bombay_62",
+   "staffordshire_bull_terrier_49",
+   "japanese_chin_38",
+   "newfoundland_67",
+   "Birman_37",
+   "Russian_Blue_83",
+   "newfoundland_52",
+   "pomeranian_79",
+   "american_pit_bull_terrier_194",
+   "Bombay_39",
+   "British_Shorthair_266",
+   "american_bulldog_93",
+   "pomeranian_38",
+   "Birman_58",
+   "saint_bernard_31",
+   "British_Shorthair_278",
+   "Ragdoll_47",
+   "chihuahua_90",
+   "Egyptian_Mau_35",
+   "english_setter_59",
+   "leonberger_196",
+   "Egyptian_Mau_34",
+   "Ragdoll_57",
+   "Persian_37",
+   "havanese_78",
+   "beagle_79",
+   "leonberger_55",
+   "Siamese_99",
+   "samoyed_45",
+   "saint_bernard_40",
+   "german_shorthaired_8",
+   "boxer_37",
+   "shiba_inu_6",
+   "samoyed_23",
+   "Siamese_88",
+   "american_bulldog_211",
+   "staffordshire_bull_terrier_30",
+   "basset_hound_28",
+   "shiba_inu_69",
+   "Bengal_83",
+   "Bengal_51",
+   "basset_hound_66"
+  ],
+  "test_plates": [
+   "Places365_val_00008062.jpg",
+   "Places365_val_00015107.jpg",
+   "Places365_val_00020345.jpg",
+   "Places365_val_00027954.jpg",
+   "Places365_val_00009086.jpg",
+   "Places365_val_00024889.jpg",
+   "Places365_val_00024526.jpg",
+   "Places365_val_00034070.jpg",
+   "Places365_val_00021007.jpg",
+   "Places365_val_00000006.jpg",
+   "Places365_val_00030196.jpg",
+   "Places365_val_00025408.jpg",
+   "Places365_val_00016022.jpg",
+   "Places365_val_00006118.jpg",
+   "Places365_val_00031660.jpg",
+   "Places365_val_00028045.jpg",
+   "Places365_val_00019009.jpg",
+   "Places365_val_00018023.jpg",
+   "Places365_val_00003183.jpg",
+   "Places365_val_00025180.jpg",
+   "Places365_val_00000096.jpg",
+   "Places365_val_00005307.jpg",
+   "Places365_val_00036002.jpg",
+   "Places365_val_00022359.jpg",
+   "Places365_val_00016156.jpg",
+   "Places365_val_00014083.jpg",
+   "Places365_val_00029682.jpg",
+   "Places365_val_00019157.jpg",
+   "Places365_val_00006235.jpg"
+  ]
+ },
+ "model": {
+  "name": "vit_base_patch14_reg4_dinov2.lvd142m",
+  "blocks": 12,
+  "width": 768,
+  "registers": 4,
+  "held_from_site": 1
+ },
+ "heads": {
+  "fitted_on": "clean Oxford-IIIT Pet trainval photos",
+  "train_accuracy": {
+   "species": 1.0,
+   "breed": 1.0
+  }
+ },
+ "check_everything_is_donor_max_abs_diff": 0.0,
+ "check_pass": true,
+ "erasure": {
+  "embedding": [
+   {
+    "erased_share": 0.0,
+    "erased_patches_mean": 0.0,
+    "tf": 0.004882472186502735,
+    "lo90": 0.0032886694838306046,
+    "hi90": 0.0070170928999128196,
+    "sham": 0.008254390949975607,
+    "minus_sham": -0.0033719187730598234,
+    "minus_sham_lo90": -0.01065559089026766,
+    "minus_sham_hi90": 0.004664031844295089,
+    "clean_species_acc": 1.0,
+    "clean_breed_acc": 0.89
+   },
+   {
+    "erased_share": 0.25,
+    "erased_patches_mean": 5.406000137329102,
+    "tf": 0.004700061920739701,
+    "lo90": 0.0032216902918313414,
+    "hi90": 0.006714359165087258,
+    "sham": 0.008955000700564578,
+    "minus_sham": -0.004254938775417681,
+    "minus_sham_lo90": -0.011177931962189051,
+    "minus_sham_hi90": 0.0032066835359094883,
+    "clean_species_acc": 0.998,
+    "clean_breed_acc": 0.826
+   },
+   {
+    "erased_share": 0.5,
+    "erased_patches_mean": 10.831999778747559,
+    "tf": 0.0057004019842672275,
+    "lo90": 0.004149091729449303,
+    "hi90": 0.007720150292567463,
+    "sham": 0.012667189852098222,
+    "minus_sham": -0.0069667878905350766,
+    "minus_sham_lo90": -0.013336117097621912,
+    "minus_sham_hi90": 5.891637873566897e-05,
+    "clean_species_acc": 0.962,
+    "clean_breed_acc": 0.694
+   },
+   {
+    "erased_share": 0.75,
+    "erased_patches_mean": 16.290000915527344,
+    "tf": 0.007745333562735033,
+    "lo90": 0.006053525007420611,
+    "hi90": 0.009679858274440473,
+    "sham": 0.018248983743142804,
+    "minus_sham": -0.010503650163015736,
+    "minus_sham_lo90": -0.01610894189252952,
+    "minus_sham_hi90": -0.0043353808457330615,
+    "clean_species_acc": 0.888,
+    "clean_breed_acc": 0.438
+   }
+  ],
+  "species": [
+   {
+    "erased_share": 0.0,
+    "erased_patches_mean": 0.0,
+    "tf": -0.00216828879182834,
+    "lo90": -0.005710374728197636,
+    "hi90": 0.0008573976624655996,
+    "sham": -0.0008736958305913332,
+    "minus_sham": -0.0012945928937282112,
+    "minus_sham_lo90": -0.01601641258344184,
+    "minus_sham_hi90": 0.013978513589499733,
+    "clean_species_acc": 1.0,
+    "clean_breed_acc": 0.89
+   },
+   {
+    "erased_share": 0.25,
+    "erased_patches_mean": 5.406000137329102,
+    "tf": -0.0023147553567327496,
+    "lo90": -0.006108621637934962,
+    "hi90": 0.0009589627553237723,
+    "sham": -0.0023012389047999114,
+    "minus_sham": -1.3516399952775424e-05,
+    "minus_sham_lo90": -0.013550210043240599,
+    "minus_sham_hi90": 0.01472599705797039,
+    "clean_species_acc": 0.998,
+    "clean_breed_acc": 0.826
+   },
+   {
+    "erased_share": 0.5,
+    "erased_patches_mean": 10.831999778747559,
+    "tf": -0.004508288863542707,
+    "lo90": -0.009647369137204776,
+    "hi90": -0.00024266246405226703,
+    "sham": -0.004458171441444002,
+    "minus_sham": -5.011751537430893e-05,
+    "minus_sham_lo90": -0.014649857346513064,
+    "minus_sham_hi90": 0.016859862370569446,
+    "clean_species_acc": 0.962,
+    "clean_breed_acc": 0.694
+   },
+   {
+    "erased_share": 0.75,
+    "erased_patches_mean": 16.290000915527344,
+    "tf": -0.0053508581397873145,
+    "lo90": -0.011646693063114501,
+    "hi90": 0.00026636467929443066,
+    "sham": -0.0054771426310449905,
+    "minus_sham": 0.00012628445904725482,
+    "minus_sham_lo90": -0.018889212261796545,
+    "minus_sham_hi90": 0.0192737347941734,
+    "clean_species_acc": 0.888,
+    "clean_breed_acc": 0.438
+   }
+  ],
+  "breed": [
+   {
+    "erased_share": 0.0,
+    "erased_patches_mean": 0.0,
+    "tf": 0.00015674871936136587,
+    "lo90": -0.002239663015183418,
+    "hi90": 0.002500012946335607,
+    "sham": 0.0009781219609292487,
+    "minus_sham": -0.0008213732790273254,
+    "minus_sham_lo90": -0.011060757855572843,
+    "minus_sham_hi90": 0.00975755919478508,
+    "clean_species_acc": 1.0,
+    "clean_breed_acc": 0.89
+   },
+   {
+    "erased_share": 0.25,
+    "erased_patches_mean": 5.406000137329102,
+    "tf": -0.00013433535640742405,
+    "lo90": -0.0026454950274343424,
+    "hi90": 0.0022994585518669717,
+    "sham": 0.0005353238914883583,
+    "minus_sham": -0.0006696593005702614,
+    "minus_sham_lo90": -0.010180139069329113,
+    "minus_sham_hi90": 0.00942957024590351,
+    "clean_species_acc": 0.998,
+    "clean_breed_acc": 0.826
+   },
+   {
+    "erased_share": 0.5,
+    "erased_patches_mean": 10.831999778747559,
+    "tf": -0.0012257266709867392,
+    "lo90": -0.004105635790679237,
+    "hi90": 0.0015676697614638124,
+    "sham": 0.0004442715531297374,
+    "minus_sham": -0.0016699982612984716,
+    "minus_sham_lo90": -0.011568261306368595,
+    "minus_sham_hi90": 0.009927206702751358,
+    "clean_species_acc": 0.962,
+    "clean_breed_acc": 0.694
+   },
+   {
+    "erased_share": 0.75,
+    "erased_patches_mean": 16.290000915527344,
+    "tf": -0.0010720679064987664,
+    "lo90": -0.004400825067114176,
+    "hi90": 0.0020199759540027967,
+    "sham": 0.002122823543176651,
+    "minus_sham": -0.0031948914745763106,
+    "minus_sham_lo90": -0.012963095377737304,
+    "minus_sham_hi90": 0.007623654755082436,
+    "clean_species_acc": 0.888,
+    "clean_breed_acc": 0.438
+   }
+  ]
+ },
+ "joint": {
+  "embedding": {
+   "reg": {
+    "value": 0.004882472186502735,
+    "lo90": 0.0032886694838306046,
+    "hi90": 0.0070170928999128196
+   },
+   "cls": {
+    "value": 0.10084989711745068,
+    "lo90": 0.08864905962322923,
+    "hi90": 0.11393332897166385
+   },
+   "diff": {
+    "value": 0.9998718724881294,
+    "lo90": 0.9997022213367749,
+    "hi90": 1.0000006418381715
+   },
+   "reg+cls": {
+    "value": 0.10379669147472158,
+    "lo90": 0.09129885196406536,
+    "hi90": 0.11768000192942762
+   },
+   "reg+diff": {
+    "value": 0.9999335639678772,
+    "lo90": 0.9998027471527007,
+    "hi90": 1.0000293463719123
+   },
+   "all_but_reg": {
+    "value": 0.9999958074078256,
+    "lo90": 0.999974382298868,
+    "hi90": 1.0000162513069744
+   },
+   "everything": {
+    "value": 1.0,
+    "lo90": 1.0,
+    "hi90": 1.0
+   },
+   "withheld_by_own_registers": {
+    "value": 4.192592174457044e-06,
+    "lo90": -1.625130697440189e-05,
+    "hi90": 2.5617701132027927e-05
+   }
+  },
+  "species": {
+   "reg": {
+    "value": -0.00216828879182834,
+    "lo90": -0.005710374728197636,
+    "hi90": 0.0008573976624655996
+   },
+   "cls": {
+    "value": 0.023577773210024407,
+    "lo90": 0.00658840022540311,
+    "hi90": 0.03994016100538168
+   },
+   "diff": {
+    "value": 1.0000681449189306,
+    "lo90": 0.9997134361119567,
+    "hi90": 1.000429568679897
+   },
+   "reg+cls": {
+    "value": 0.021971835908248697,
+    "lo90": 0.0048104871493669255,
+    "hi90": 0.03810937318441601
+   },
+   "reg+diff": {
+    "value": 1.0000804658654086,
+    "lo90": 0.9998447843317323,
+    "hi90": 1.0003311265925128
+   },
+   "all_but_reg": {
+    "value": 0.9999808114820724,
+    "lo90": 0.9999278003723351,
+    "hi90": 1.0000339686554034
+   },
+   "everything": {
+    "value": 1.0,
+    "lo90": 1.0,
+    "hi90": 1.0
+   },
+   "withheld_by_own_registers": {
+    "value": 1.9188517927641997e-05,
+    "lo90": -3.396865540339562e-05,
+    "hi90": 7.219962766498987e-05
+   }
+  },
+  "breed": {
+   "reg": {
+    "value": 0.00015674871936136587,
+    "lo90": -0.002239663015183418,
+    "hi90": 0.002500012946335607
+   },
+   "cls": {
+    "value": 0.09118327712163284,
+    "lo90": 0.07899373484781261,
+    "hi90": 0.10282772947703198
+   },
+   "diff": {
+    "value": 0.9999488820769846,
+    "lo90": 0.9997073718653517,
+    "hi90": 1.0001896258230696
+   },
+   "reg+cls": {
+    "value": 0.0905940720084044,
+    "lo90": 0.07824342221613398,
+    "hi90": 0.10248142320903064
+   },
+   "reg+diff": {
+    "value": 0.9999543057914568,
+    "lo90": 0.9997796316695894,
+    "hi90": 1.000138584871325
+   },
+   "all_but_reg": {
+    "value": 0.9999913673134804,
+    "lo90": 0.999953205584902,
+    "hi90": 1.0000309504799647
+   },
+   "everything": {
+    "value": 1.0,
+    "lo90": 1.0,
+    "hi90": 1.0
+   },
+   "withheld_by_own_registers": {
+    "value": 8.632686519597477e-06,
+    "lo90": -3.095047996468394e-05,
+    "hi90": 4.6794415098019664e-05
+   }
+  }
+ },
+ "interaction": {
+  "embedding": {
+   "reg x cls": {
+    "value": -0.0019356777818895351,
+    "lo90": -0.003095087699001894,
+    "hi90": -0.0008574296094445215
+   },
+   "reg x diff": {
+    "value": -0.004820780902425643,
+    "lo90": -0.0069427289104350715,
+    "hi90": -0.00325327449383854
+   }
+  },
+  "species": {
+   "reg x cls": {
+    "value": 0.0005623515903117758,
+    "lo90": -0.0015259286654301354,
+    "hi90": 0.003018076022864366
+   },
+   "reg x diff": {
+    "value": 0.002180608676086297,
+    "lo90": -0.0008724693954701391,
+    "hi90": 0.005723160362397133
+   }
+  },
+  "breed": {
+   "reg x cls": {
+    "value": -0.0007459539153041124,
+    "lo90": -0.0023021547676119517,
+    "hi90": 0.0008202618652663042
+   },
+   "reg x diff": {
+    "value": -0.00015132292475184965,
+    "lo90": -0.002502365622124311,
+    "hi90": 0.0023032385992710785
+   }
+  }
+ },
+ "verdict": {
+  "embedding": "unread",
+  "species": "unread",
+  "breed": "unread"
+ },
+ "finished": "all",
+ "minutes": 1.0985110918680827
+}

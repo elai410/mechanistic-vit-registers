@@ -1,0 +1,770 @@
+{
+ "args": {
+  "model": "vit_small_patch14_reg4_dinov2.lvd142m",
+  "data": "./data",
+  "out": "runs/dream_S_reg",
+  "fg_per_breed": 2,
+  "bg_per_scene": 4,
+  "bg_dir": null,
+  "drop_bg": [
+   2,
+   4,
+   10,
+   16,
+   20,
+   29,
+   31,
+   33,
+   34,
+   35,
+   36
+  ],
+  "drop_fg": [
+   2,
+   9,
+   13,
+   16,
+   21,
+   36,
+   48,
+   63,
+   66
+  ],
+  "train_per_breed": 6,
+  "train_bg_per_scene": 10,
+  "train_plates_per_animal": 12,
+  "head_train_per_breed": 0,
+  "site": -1,
+  "eps": [
+   4.0,
+   8.0
+  ],
+  "steps": 40,
+  "pin": 10.0,
+  "pairs": 100,
+  "batch": 50,
+  "boot": 2000,
+  "seed": 0,
+  "synthetic": false,
+  "random_weights": false
+ },
+ "device": "cuda",
+ "run": {
+  "python": "3.11.11",
+  "platform": "Linux-5.14.0-570.140.1.el9_6.x86_64-x86_64-with-glibc2.34",
+  "torch": "2.15.0+cu132",
+  "torchvision": "0.29.2+cu132",
+  "timm": "1.0.32",
+  "numpy": "2.4.6",
+  "sklearn": "1.9.1",
+  "scipy": "1.17.1",
+  "device": "NVIDIA RTX A5000",
+  "commit": "9f59bccfb8a6f08341fe7dacd2f33ce39b8f9f89",
+  "uncommitted_changes": false
+ },
+ "sets": {
+  "test_cutouts": [
+   "Maine_Coon_79",
+   "Abyssinian_27",
+   "Abyssinian_2",
+   "great_pyrenees_99",
+   "english_cocker_spaniel_191",
+   "japanese_chin_69",
+   "havanese_45",
+   "pug_32",
+   "Russian_Blue_71",
+   "chihuahua_69",
+   "english_setter_74",
+   "wheaten_terrier_33",
+   "Persian_59",
+   "keeshond_57",
+   "yorkshire_terrier_51",
+   "scottish_terrier_95",
+   "scottish_terrier_41",
+   "keeshond_199",
+   "Maine_Coon_270",
+   "Sphynx_49",
+   "great_pyrenees_31",
+   "american_pit_bull_terrier_51",
+   "miniature_pinscher_23",
+   "Bombay_62",
+   "staffordshire_bull_terrier_49",
+   "japanese_chin_38",
+   "newfoundland_67",
+   "Birman_37",
+   "Russian_Blue_83",
+   "newfoundland_52",
+   "pomeranian_79",
+   "american_pit_bull_terrier_194",
+   "Bombay_39",
+   "British_Shorthair_266",
+   "american_bulldog_93",
+   "pomeranian_38",
+   "Birman_58",
+   "saint_bernard_31",
+   "British_Shorthair_278",
+   "Ragdoll_47",
+   "chihuahua_90",
+   "Egyptian_Mau_35",
+   "english_setter_59",
+   "leonberger_196",
+   "Egyptian_Mau_34",
+   "Ragdoll_57",
+   "Persian_37",
+   "havanese_78",
+   "beagle_79",
+   "leonberger_55",
+   "Siamese_99",
+   "samoyed_45",
+   "saint_bernard_40",
+   "german_shorthaired_8",
+   "boxer_37",
+   "shiba_inu_6",
+   "samoyed_23",
+   "Siamese_88",
+   "american_bulldog_211",
+   "staffordshire_bull_terrier_30",
+   "basset_hound_28",
+   "shiba_inu_69",
+   "Bengal_83",
+   "Bengal_51",
+   "basset_hound_66"
+  ],
+  "test_plates": [
+   "Places365_val_00008062.jpg",
+   "Places365_val_00015107.jpg",
+   "Places365_val_00020345.jpg",
+   "Places365_val_00027954.jpg",
+   "Places365_val_00009086.jpg",
+   "Places365_val_00024889.jpg",
+   "Places365_val_00024526.jpg",
+   "Places365_val_00034070.jpg",
+   "Places365_val_00021007.jpg",
+   "Places365_val_00000006.jpg",
+   "Places365_val_00030196.jpg",
+   "Places365_val_00025408.jpg",
+   "Places365_val_00016022.jpg",
+   "Places365_val_00006118.jpg",
+   "Places365_val_00031660.jpg",
+   "Places365_val_00028045.jpg",
+   "Places365_val_00019009.jpg",
+   "Places365_val_00018023.jpg",
+   "Places365_val_00003183.jpg",
+   "Places365_val_00025180.jpg",
+   "Places365_val_00000096.jpg",
+   "Places365_val_00005307.jpg",
+   "Places365_val_00036002.jpg",
+   "Places365_val_00022359.jpg",
+   "Places365_val_00016156.jpg",
+   "Places365_val_00014083.jpg",
+   "Places365_val_00029682.jpg",
+   "Places365_val_00019157.jpg",
+   "Places365_val_00006235.jpg"
+  ]
+ },
+ "model": {
+  "name": "vit_small_patch14_reg4_dinov2.lvd142m",
+  "blocks": 12,
+  "width": 384,
+  "registers": 4,
+  "site": 12
+ },
+ "check_forward_max_abs_diff": 0.0,
+ "check_pass": true,
+ "heads": {
+  "fitted_on": "cat/dog and breed: clean Oxford-IIIT Pet trainval photos; scene: training composites",
+  "train_accuracy": {
+   "species": 1.0,
+   "breed": 1.0,
+   "scene": 1.0
+  }
+ },
+ "results": {
+  "swap_object": {
+   "rows": [
+    {
+     "region": "background",
+     "eps_255": 4.0,
+     "version": "free",
+     "registers_toward_donor": {
+      "value": 0.7311532195695295,
+      "lo90": 0.6913896492990037,
+      "hi90": 0.7690910763087946
+     },
+     "cls_toward_donor": {
+      "value": 0.49705531212403253,
+      "lo90": 0.43377233496850776,
+      "hi90": 0.5667821963884567
+     },
+     "cls_moved": 0.6657265220264433,
+     "cls_moved_lo90": 0.6126146963917602,
+     "cls_moved_hi90": 0.7194568659726047,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.8059995770454407,
+     "species_changed": 0.59,
+     "breed_changed": 0.72,
+     "scene_changed": 0.19,
+     "scene_became_donors": 0.11
+    },
+    {
+     "region": "background",
+     "eps_255": 4.0,
+     "version": "pinned",
+     "registers_toward_donor": {
+      "value": 0.3294047316832036,
+      "lo90": 0.26460032965433267,
+      "hi90": 0.3948662710987582
+     },
+     "cls_toward_donor": {
+      "value": 0.02631411349262929,
+      "lo90": 0.01983948492701569,
+      "hi90": 0.033641549315631424
+     },
+     "cls_moved": 0.10109133463276969,
+     "cls_moved_lo90": 0.09254061411814497,
+     "cls_moved_hi90": 0.11184454630255455,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.8059995770454407,
+     "species_changed": 0.01,
+     "breed_changed": 0.06,
+     "scene_changed": 0.06,
+     "scene_became_donors": 0.03
+    },
+    {
+     "region": "background",
+     "eps_255": 4.0,
+     "version": "noise",
+     "registers_toward_donor": {
+      "value": 0.004269779806177747,
+      "lo90": -0.007219206012795349,
+      "hi90": 0.015366995217542524
+     },
+     "cls_toward_donor": {
+      "value": -0.0006168863163457121,
+      "lo90": -0.005690120468351747,
+      "hi90": 0.004167524248453408
+     },
+     "cls_moved": 0.1558810104987934,
+     "cls_moved_lo90": 0.130425374309421,
+     "cls_moved_hi90": 0.18822957251926434,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.8059995770454407,
+     "species_changed": 0.01,
+     "breed_changed": 0.08,
+     "scene_changed": 0.1,
+     "scene_became_donors": 0.03
+    },
+    {
+     "region": "background",
+     "eps_255": 8.0,
+     "version": "free",
+     "registers_toward_donor": {
+      "value": 0.8113027911488048,
+      "lo90": 0.781682461079565,
+      "hi90": 0.8416350377986488
+     },
+     "cls_toward_donor": {
+      "value": 0.6121584334852112,
+      "lo90": 0.5547657842965231,
+      "hi90": 0.6765963503683832
+     },
+     "cls_moved": 0.7511876991848063,
+     "cls_moved_lo90": 0.7088654066887414,
+     "cls_moved_hi90": 0.7988621342253861,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.8059995770454407,
+     "species_changed": 0.72,
+     "breed_changed": 0.86,
+     "scene_changed": 0.19,
+     "scene_became_donors": 0.12
+    },
+    {
+     "region": "background",
+     "eps_255": 8.0,
+     "version": "pinned",
+     "registers_toward_donor": {
+      "value": 0.36997913021916706,
+      "lo90": 0.3020417409697835,
+      "hi90": 0.43771910162328836
+     },
+     "cls_toward_donor": {
+      "value": 0.026418835058803516,
+      "lo90": 0.01954242964767225,
+      "hi90": 0.0335661875491977
+     },
+     "cls_moved": 0.11661428481593904,
+     "cls_moved_lo90": 0.10601306718152138,
+     "cls_moved_hi90": 0.12976856435085213,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.8059995770454407,
+     "species_changed": 0.0,
+     "breed_changed": 0.05,
+     "scene_changed": 0.04,
+     "scene_became_donors": 0.01
+    },
+    {
+     "region": "background",
+     "eps_255": 8.0,
+     "version": "noise",
+     "registers_toward_donor": {
+      "value": 0.007911358726629012,
+      "lo90": -0.00887020736921381,
+      "hi90": 0.02658174525966191
+     },
+     "cls_toward_donor": {
+      "value": 0.007678763830508822,
+      "lo90": -0.0012984209746827525,
+      "hi90": 0.016178253457084863
+     },
+     "cls_moved": 0.2291511467998161,
+     "cls_moved_lo90": 0.19612141869949126,
+     "cls_moved_hi90": 0.2700779711834733,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.8059995770454407,
+     "species_changed": 0.03,
+     "breed_changed": 0.09,
+     "scene_changed": 0.13,
+     "scene_became_donors": 0.04
+    },
+    {
+     "region": "object",
+     "eps_255": 4.0,
+     "version": "free",
+     "registers_toward_donor": {
+      "value": 0.6739442593508606,
+      "lo90": 0.6121677396333719,
+      "hi90": 0.731695322108906
+     },
+     "cls_toward_donor": {
+      "value": 0.663685461692707,
+      "lo90": 0.6069089345519828,
+      "hi90": 0.7194912630053357
+     },
+     "cls_moved": 0.8020897640408856,
+     "cls_moved_lo90": 0.764571703536932,
+     "cls_moved_hi90": 0.838684788827045,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.13638651371002197,
+     "species_changed": 0.88,
+     "breed_changed": 0.93,
+     "scene_changed": 0.15,
+     "scene_became_donors": 0.11
+    },
+    {
+     "region": "object",
+     "eps_255": 4.0,
+     "version": "pinned",
+     "registers_toward_donor": {
+      "value": 0.1188607466348856,
+      "lo90": 0.09121370596640997,
+      "hi90": 0.15240609905443148
+     },
+     "cls_toward_donor": {
+      "value": 0.029095900953571587,
+      "lo90": 0.024972798654031292,
+      "hi90": 0.03409051789621095
+     },
+     "cls_moved": 0.08685115998713323,
+     "cls_moved_lo90": 0.08022890707385373,
+     "cls_moved_hi90": 0.09462704718041744,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.13638651371002197,
+     "species_changed": 0.0,
+     "breed_changed": 0.02,
+     "scene_changed": 0.02,
+     "scene_became_donors": 0.02
+    },
+    {
+     "region": "object",
+     "eps_255": 4.0,
+     "version": "noise",
+     "registers_toward_donor": {
+      "value": 0.009517107655428602,
+      "lo90": 0.002618873271283618,
+      "hi90": 0.01859113786487625
+     },
+     "cls_toward_donor": {
+      "value": 0.010480656469926268,
+      "lo90": 0.00483812160569738,
+      "hi90": 0.017423831189962227
+     },
+     "cls_moved": 0.127727228675193,
+     "cls_moved_lo90": 0.10102436056701741,
+     "cls_moved_hi90": 0.15580668675076895,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.13638651371002197,
+     "species_changed": 0.01,
+     "breed_changed": 0.06,
+     "scene_changed": 0.05,
+     "scene_became_donors": 0.01
+    },
+    {
+     "region": "object",
+     "eps_255": 8.0,
+     "version": "free",
+     "registers_toward_donor": {
+      "value": 0.7943592359328255,
+      "lo90": 0.7484914923617038,
+      "hi90": 0.8351240026812283
+     },
+     "cls_toward_donor": {
+      "value": 0.7949945989470645,
+      "lo90": 0.7531827538842354,
+      "hi90": 0.8318325915065546
+     },
+     "cls_moved": 0.8886239883193283,
+     "cls_moved_lo90": 0.8595793484551145,
+     "cls_moved_hi90": 0.9115792320137859,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.13638651371002197,
+     "species_changed": 0.92,
+     "breed_changed": 0.99,
+     "scene_changed": 0.24,
+     "scene_became_donors": 0.13
+    },
+    {
+     "region": "object",
+     "eps_255": 8.0,
+     "version": "pinned",
+     "registers_toward_donor": {
+      "value": 0.14236320438360228,
+      "lo90": 0.11001780582304672,
+      "hi90": 0.17858776516342673
+     },
+     "cls_toward_donor": {
+      "value": 0.03068852941393823,
+      "lo90": 0.025711267410451093,
+      "hi90": 0.03692925832615947
+     },
+     "cls_moved": 0.10532833861367268,
+     "cls_moved_lo90": 0.099056257984317,
+     "cls_moved_hi90": 0.11294985724225873,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.13638651371002197,
+     "species_changed": 0.01,
+     "breed_changed": 0.07,
+     "scene_changed": 0.04,
+     "scene_became_donors": 0.03
+    },
+    {
+     "region": "object",
+     "eps_255": 8.0,
+     "version": "noise",
+     "registers_toward_donor": {
+      "value": 0.03952533127460366,
+      "lo90": 0.023098799425634822,
+      "hi90": 0.06101371249530517
+     },
+     "cls_toward_donor": {
+      "value": 0.049172453188618244,
+      "lo90": 0.02994223752236714,
+      "hi90": 0.0758288953289767
+     },
+     "cls_moved": 0.2768476118710033,
+     "cls_moved_lo90": 0.22249916021299113,
+     "cls_moved_hi90": 0.33478741916111293,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.13638651371002197,
+     "species_changed": 0.02,
+     "breed_changed": 0.14,
+     "scene_changed": 0.07,
+     "scene_became_donors": 0.02
+    }
+   ]
+  },
+  "swap_scene": {
+   "rows": [
+    {
+     "region": "background",
+     "eps_255": 4.0,
+     "version": "free",
+     "registers_toward_donor": {
+      "value": 0.8752989237675378,
+      "lo90": 0.8495751333425686,
+      "hi90": 0.8981618153656278
+     },
+     "cls_toward_donor": {
+      "value": 0.7339204762303745,
+      "lo90": 0.6887975914303681,
+      "hi90": 0.7766133489323309
+     },
+     "cls_moved": 0.8497763845856382,
+     "cls_moved_lo90": 0.8153225004091031,
+     "cls_moved_hi90": 0.8810450857357736,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.7943040728569031,
+     "species_changed": 0.03,
+     "breed_changed": 0.17,
+     "scene_changed": 0.84,
+     "scene_became_donors": 0.68
+    },
+    {
+     "region": "background",
+     "eps_255": 4.0,
+     "version": "pinned",
+     "registers_toward_donor": {
+      "value": 0.2467142854137622,
+      "lo90": 0.20093848560151015,
+      "hi90": 0.29270336819562254
+     },
+     "cls_toward_donor": {
+      "value": 0.03874263997825047,
+      "lo90": 0.025603296442078226,
+      "hi90": 0.05103908992381356
+     },
+     "cls_moved": 0.1301059892330632,
+     "cls_moved_lo90": 0.11919521064998463,
+     "cls_moved_hi90": 0.14084370779847719,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.7943040728569031,
+     "species_changed": 0.0,
+     "breed_changed": 0.05,
+     "scene_changed": 0.08,
+     "scene_became_donors": 0.01
+    },
+    {
+     "region": "background",
+     "eps_255": 4.0,
+     "version": "noise",
+     "registers_toward_donor": {
+      "value": 0.02714992788948769,
+      "lo90": 0.01601881975944389,
+      "hi90": 0.040602724792094744
+     },
+     "cls_toward_donor": {
+      "value": 0.04482192385472956,
+      "lo90": 0.028104128776636823,
+      "hi90": 0.06502034095966189
+     },
+     "cls_moved": 0.24832360275034931,
+     "cls_moved_lo90": 0.21705527684489564,
+     "cls_moved_hi90": 0.28197444502856567,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.7943040728569031,
+     "species_changed": 0.0,
+     "breed_changed": 0.05,
+     "scene_changed": 0.07,
+     "scene_became_donors": 0.0
+    },
+    {
+     "region": "background",
+     "eps_255": 8.0,
+     "version": "free",
+     "registers_toward_donor": {
+      "value": 0.9161382912548425,
+      "lo90": 0.8956225707080719,
+      "hi90": 0.9348000860193945
+     },
+     "cls_toward_donor": {
+      "value": 0.7927186027613804,
+      "lo90": 0.748424971056421,
+      "hi90": 0.8325916677086358
+     },
+     "cls_moved": 0.8923360901483434,
+     "cls_moved_lo90": 0.8599866483673373,
+     "cls_moved_hi90": 0.9215792615871973,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.7943040728569031,
+     "species_changed": 0.02,
+     "breed_changed": 0.19,
+     "scene_changed": 0.87,
+     "scene_became_donors": 0.75
+    },
+    {
+     "region": "background",
+     "eps_255": 8.0,
+     "version": "pinned",
+     "registers_toward_donor": {
+      "value": 0.28493140343465845,
+      "lo90": 0.23802597106501736,
+      "hi90": 0.3299978884212829
+     },
+     "cls_toward_donor": {
+      "value": 0.03616640529565156,
+      "lo90": 0.01917697298011155,
+      "hi90": 0.052215950017256096
+     },
+     "cls_moved": 0.16137670097960946,
+     "cls_moved_lo90": 0.14775706586228335,
+     "cls_moved_hi90": 0.1760296792015165,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.7943040728569031,
+     "species_changed": 0.0,
+     "breed_changed": 0.04,
+     "scene_changed": 0.05,
+     "scene_became_donors": 0.01
+    },
+    {
+     "region": "background",
+     "eps_255": 8.0,
+     "version": "noise",
+     "registers_toward_donor": {
+      "value": 0.05223130288873169,
+      "lo90": 0.0355635501590508,
+      "hi90": 0.07458013521741991
+     },
+     "cls_toward_donor": {
+      "value": 0.08043267414549299,
+      "lo90": 0.056016588545058414,
+      "hi90": 0.10812908643014113
+     },
+     "cls_moved": 0.3671621102280806,
+     "cls_moved_lo90": 0.32765475882079376,
+     "cls_moved_hi90": 0.4120697418008152,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.7943040728569031,
+     "species_changed": 0.01,
+     "breed_changed": 0.05,
+     "scene_changed": 0.12,
+     "scene_became_donors": 0.0
+    },
+    {
+     "region": "object",
+     "eps_255": 4.0,
+     "version": "free",
+     "registers_toward_donor": {
+      "value": 0.3985813861569736,
+      "lo90": 0.3441772046165985,
+      "hi90": 0.4568867926971123
+     },
+     "cls_toward_donor": {
+      "value": 0.4469040168845934,
+      "lo90": 0.3905044449322958,
+      "hi90": 0.5094666573689035
+     },
+     "cls_moved": 0.791509534482689,
+     "cls_moved_lo90": 0.7168837380198388,
+     "cls_moved_hi90": 0.8695709295145276,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.1464528888463974,
+     "species_changed": 0.04,
+     "breed_changed": 0.19,
+     "scene_changed": 0.27,
+     "scene_became_donors": 0.11
+    },
+    {
+     "region": "object",
+     "eps_255": 4.0,
+     "version": "pinned",
+     "registers_toward_donor": {
+      "value": 0.03600923931432841,
+      "lo90": 0.02623468895693858,
+      "hi90": 0.04806551939488643
+     },
+     "cls_toward_donor": {
+      "value": 0.008134249467499976,
+      "lo90": 0.001709200188824204,
+      "hi90": 0.01508614683903862
+     },
+     "cls_moved": 0.08767578632330573,
+     "cls_moved_lo90": 0.07533148890494434,
+     "cls_moved_hi90": 0.10154183415571902,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.1464528888463974,
+     "species_changed": 0.0,
+     "breed_changed": 0.04,
+     "scene_changed": 0.03,
+     "scene_became_donors": 0.0
+    },
+    {
+     "region": "object",
+     "eps_255": 4.0,
+     "version": "noise",
+     "registers_toward_donor": {
+      "value": -0.0010054164951261671,
+      "lo90": -0.006125681478433975,
+      "hi90": 0.004156157807786695
+     },
+     "cls_toward_donor": {
+      "value": 0.0025425974029797166,
+      "lo90": -0.009356188869998608,
+      "hi90": 0.013747851366184968
+     },
+     "cls_moved": 0.2123066826532736,
+     "cls_moved_lo90": 0.1581089332479915,
+     "cls_moved_hi90": 0.27598135105313565,
+     "largest_pixel_change_255": 4.000007152557373,
+     "share_of_pixels_allowed": 0.1464528888463974,
+     "species_changed": 0.0,
+     "breed_changed": 0.05,
+     "scene_changed": 0.04,
+     "scene_became_donors": 0.0
+    },
+    {
+     "region": "object",
+     "eps_255": 8.0,
+     "version": "free",
+     "registers_toward_donor": {
+      "value": 0.4897814294953328,
+      "lo90": 0.43225492300303336,
+      "hi90": 0.5518991716678817
+     },
+     "cls_toward_donor": {
+      "value": 0.5489948411564102,
+      "lo90": 0.4929598847144476,
+      "hi90": 0.6088098517833735
+     },
+     "cls_moved": 0.9040531991838145,
+     "cls_moved_lo90": 0.8296519732645169,
+     "cls_moved_hi90": 0.9855935070678473,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.1464528888463974,
+     "species_changed": 0.03,
+     "breed_changed": 0.23,
+     "scene_changed": 0.39,
+     "scene_became_donors": 0.17
+    },
+    {
+     "region": "object",
+     "eps_255": 8.0,
+     "version": "pinned",
+     "registers_toward_donor": {
+      "value": 0.05214463279633541,
+      "lo90": 0.03620184095036267,
+      "hi90": 0.0734725445317692
+     },
+     "cls_toward_donor": {
+      "value": 0.014536928694124953,
+      "lo90": 0.005166489085655875,
+      "hi90": 0.024518856158543746
+     },
+     "cls_moved": 0.13179768569920688,
+     "cls_moved_lo90": 0.11386214859898944,
+     "cls_moved_hi90": 0.14944473300553204,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.1464528888463974,
+     "species_changed": 0.01,
+     "breed_changed": 0.04,
+     "scene_changed": 0.05,
+     "scene_became_donors": 0.0
+    },
+    {
+     "region": "object",
+     "eps_255": 8.0,
+     "version": "noise",
+     "registers_toward_donor": {
+      "value": 0.0009176094311080984,
+      "lo90": -0.01084622837508057,
+      "hi90": 0.01299068323649119
+     },
+     "cls_toward_donor": {
+      "value": 0.009831572073696346,
+      "lo90": -0.013745410553274193,
+      "hi90": 0.03200560406869406
+     },
+     "cls_moved": 0.45066909708035785,
+     "cls_moved_lo90": 0.3539982267960131,
+     "cls_moved_hi90": 0.5661993825857885,
+     "largest_pixel_change_255": 8.000006675720215,
+     "share_of_pixels_allowed": 0.1464528888463974,
+     "species_changed": 0.0,
+     "breed_changed": 0.15,
+     "scene_changed": 0.09,
+     "scene_became_donors": 0.0
+    }
+   ]
+  }
+ },
+ "finished": "all",
+ "minutes": 3.769015284379323
+}
