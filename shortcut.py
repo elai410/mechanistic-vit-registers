@@ -175,7 +175,7 @@ def grid_stats(lo: np.ndarray, species: np.ndarray, indoor: np.ndarray, wf: np.n
     everyone = np.ones_like(dog)
     out["pull"] = wmean(lo, everyone & ~ind) - wmean(lo, everyone & ind)
     out["gap"] = wmean(lo, dog & np.ones_like(ind)) - wmean(lo, ~dog & np.ones_like(ind))
-    out["pull_over_gap"] = out["pull"] / out["gap"] if out["gap"] else float("nan")
+    out["pull_over_gap"] = out["pull"] / out["gap"] if out["gap"] > 0 else float("nan")     # no meaning for a head that cannot tell dogs from cats
     return out
 
 

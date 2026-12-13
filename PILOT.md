@@ -11,9 +11,10 @@ except linear heads and probes on frozen features.
 | `pilot.py` | The swap experiments for one model: stored, used, replication, read-out. Writes `pilot_results.json`, `pilot_arrays.npz` (per-pair values) and three quick figures. |
 | `probes.py` | Linear probes for cat or dog, breed and scene from every token at every depth, each with a shuffled-label control. |
 | `baseline.py` | Register replacement at every block, read through two heads. See `BASELINE.md`. |
+| `shortcut.py` | Plants a background shortcut in a cat-versus-dog head and traces which tokens carry it. See "The shortcut route" below. |
 | `figures.py` | Draws the paper's tables and figures from the saved results of any set of runs. |
 | `test_sanity.py` | 52 invariants that must hold for any weights. Run it before trusting any number. |
-| `test_baseline.py`, `test_probes.py` | 35 and 24 checks, most on planted data, where the right answer is known. |
+| `test_baseline.py`, `test_probes.py`, `test_shortcut.py` | 35, 24 and 32 checks, most on planted data, where the right answer is known. |
 
 ## Status: what was and was not verified
 
@@ -25,8 +26,8 @@ pairs). That run used every plate and cutout, before screening.
 **Offline only, with random weights or stand-in images:** everything added after that run.
 In `pilot.py`: the fast route, the scene head, the per-register and four-patch extras, the
 comparison of registers against the sham, the read-out through the heads, the per-pair
-arrays, the checkpoints and `--sheets-only`. All of `probes.py`. `figures.py` was also run
-on the real outputs of the first runs.
+arrays, the checkpoints and `--sheets-only`. All of `probes.py` and all of `shortcut.py`.
+`figures.py` was also run on the real outputs of the first runs.
 
 **Not yet run:** ViT-B and ViT-L, the models without registers, and half precision (`--amp`).
 Do not use `--amp` for results until it has been compared with full precision.
@@ -40,9 +41,10 @@ pip install -r requirements.txt
 python test_sanity.py --pretrained          # invariants on the real weights, a few minutes on CPU
 python test_baseline.py
 python test_probes.py
+python test_shortcut.py
 ```
 
-These should end with `52 of 52`, `35 of 35` and `24 of 24 checks passed`. If a check
+These should end with `52 of 52`, `35 of 35`, `24 of 24` and `32 of 32 checks passed`. If a check
 fails, stop: a hook, a mask or a solver is wrong and no number downstream can be trusted.
 
 **1. Screen the images before any run that counts.** The next command downloads Oxford-IIIT
@@ -87,7 +89,15 @@ python probes.py   $SET --site-step 2 --batch 64 --model vit_large_patch14_reg4_
 python probes.py   $SET --site-step 2 --batch 64 --model vit_large_patch14_dinov2.lvd142m      --out runs/probes_L_noreg
 ```
 
-**5. Figures and tables.**
+**5. The shortcut route** (optional, after the runs above). One run per model, with `S`, `B`
+or `L` in the folder name. For ViT-L add `--site-step 2 --pairs 300 --batch 50`:
+
+```bash
+python shortcut.py $SET --out runs/shortcut_S_reg
+python shortcut.py $SET --model vit_small_patch14_dinov2.lvd142m --out runs/shortcut_S_noreg
+```
+
+**6. Figures and tables.**
 
 ```bash
 python figures.py runs --skip unscreened screen --out figures
@@ -223,6 +233,42 @@ in the pilot (`bg_patches` and `bg_common`), and the figures draw `bg_common`.
 The classifier is multinomial logistic regression with the objective of scikit-learn's
 `LogisticRegression(C=1)`, solved for all tokens of a site at once. `test_probes.py` checks
 it against scikit-learn.
+
+## The shortcut route
+
+`shortcut.py` asks a robustness question: when a classifier on top of the frozen model has
+learned to lean on the background, which tokens bring the background to it?
+
+- **Plant.** A cat-versus-dog head is fitted on training composites in which cats sit
+  indoors and dogs outdoors in 95% or 100% of the images (`--bias`). A balanced head, fitted
+  on the training composites the scene head and the probes use, is the reference.
+- **Confirm.** Every head is scored on the test grid, where each animal is on every plate.
+  The table gives the accuracy of the four groups and of the worst one. It also gives the
+  `pull`: how far the head's log-odds for "dog" move when the same animal goes from indoor
+  plates to outdoor plates, in logits and as a share of the gap between dogs and cats.
+  Accuracy can stay at 1.000 while the pull is well above zero, so read both. The line "did
+  the shortcut take" applies two rules fixed in advance: the worst group lies more than 5
+  points under the balanced head's, and the 90% interval of the pull lies above zero.
+- **Trace.** Pairs show the same animal on an indoor and an outdoor plate. The `ROUTE` table
+  is read like `USED` in the pilot, with the transmitted fraction measured on the logits of
+  the most biased head. `pix_same` is the animal's interior and `pix_diff` every other patch.
+  The results file holds the same table for every head, and for the CLS embedding.
+- **Readers.** Each head is also fitted on CLS with the mean register (`cls+reg`) and on CLS
+  with the mean patch token (`cls+patch`). The table shows whether a reader that looks at the
+  registers leans on the scene more or less.
+- **Fix.** The rows under "with the registers held at their mean" repeat the scoring with the
+  registers replaced by their mean at the input of every block after the first. If the
+  registers carried the shortcut, the pull would shrink.
+
+Built-in checks: `pix_diff/single` at site 0 is exactly 1.000, `cls/single` at the last site
+is exactly 1.000, `reg` at site 0 is exactly 0.000, and the line "fast route against the full
+run" prints `PASS`. If no biased head has a pull above zero, the route table measures
+nothing: the line above it gives the change of the head's log-odds between the two clean
+images of a pair, which is then near the balanced head's.
+
+Two limits. The heads standardize every feature, so how hard a head leans on the scene
+depends on how many feature directions carry it, and one training draw is used per bias.
+The intervals cover the choice of test animals and plates, not the draw of training images.
 
 ## Figures
 
