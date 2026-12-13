@@ -14,9 +14,10 @@ except linear heads and probes on frozen features.
 | `shortcut.py` | Plants a background shortcut in a cat-versus-dog head and traces which tokens carry it. See "The shortcut route" below. |
 | `mechanism.py` | Edits only what CLS receives from the registers through attention: dropped, forbidden, replaced by its mean or by another image's. See "Remove versus replace" below. |
 | `unread.py` | Tests whether registers that transmit nothing are unread or a redundant copy: erases part of the animal, swaps groups jointly, swaps everything but the registers. See "Unread or redundant" below. |
+| `tokens.py` | Swaps one background token at a time: the map of where object information sits outside the object, dose curves, outliers, and whether attention, norm or similarity to CLS predict it. See "Single tokens" below. |
 | `figures.py` | Draws the paper's tables and figures from the saved results of any set of runs. |
 | `test_sanity.py` | 52 invariants that must hold for any weights. Run it before trusting any number. |
-| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py` | 35, 24, 32, 26 and 21 checks, most on planted data, where the right answer is known. |
+| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py`, `test_tokens.py` | 35, 24, 32, 26, 21 and 16 checks, most on planted data, where the right answer is known. |
 
 ## Status: what was and was not verified
 
@@ -28,7 +29,7 @@ pairs). That run used every plate and cutout, before screening.
 **Offline only, with random weights or stand-in images:** everything added after that run.
 In `pilot.py`: the fast route, the scene head, the per-register and four-patch extras, the
 comparison of registers against the sham, the read-out through the heads, the per-pair
-arrays, the checkpoints and `--sheets-only`. All of `probes.py`, `shortcut.py`, `mechanism.py` and `unread.py`.
+arrays, the checkpoints and `--sheets-only`. All of `probes.py`, `shortcut.py`, `mechanism.py`, `unread.py` and `tokens.py`.
 `figures.py` was also run on the real outputs of the first runs.
 
 **Not yet run:** ViT-B and ViT-L, the models without registers, and half precision (`--amp`).
@@ -46,9 +47,11 @@ python test_probes.py
 python test_shortcut.py
 python test_mechanism.py
 python test_unread.py
+python test_tokens.py
 ```
 
-These should end with `52 of 52`, `35 of 35`, `24 of 24`, `32 of 32`, `26 of 26` and `21 of 21 checks passed`. If a check
+These should end with `52 of 52`, `35 of 35`, `24 of 24`, `32 of 32`, `26 of 26`, `21 of 21` and
+`16 of 16 checks passed`. If a check
 fails, stop: a hook, a mask or a solver is wrong and no number downstream can be trusted.
 
 **1. Screen the images before any run that counts.** The next command downloads Oxford-IIIT
@@ -109,7 +112,15 @@ python mechanism.py $SET --out runs/mechanism_S_reg
 python unread.py    $SET --out runs/unread_S_reg
 ```
 
-**7. Figures and tables.**
+**7. Single tokens** (optional). One run per model, with and without registers. For ViT-L add
+`--batch 50`:
+
+```bash
+python tokens.py $SET --out runs/tokens_S_reg
+python tokens.py $SET --model vit_small_patch14_dinov2.lvd142m --out runs/tokens_S_noreg
+```
+
+**8. Figures and tables.**
 
 ```bash
 python figures.py runs --skip unscreened screen --out figures
@@ -340,6 +351,31 @@ log-odds and the breed logits.
 
 Built-in check: the `check` line prints `PASS`. Swapping the registers and everything else
 together must give the donor's output exactly.
+
+## Single tokens
+
+`tokens.py` repeats the pilot's test for leaked object information one token at a time. The
+pairs share the plate and differ in the animal. The positions are those that show pure
+background for every cutout, so at site 0 they are identical in both images, and the `check`
+line confirms that a swap there changes nothing.
+
+- **Map.** `per_position` in the results file is the transmitted fraction of each position,
+  at two thirds of the depth and at the input of the last block. The printed line gives the
+  sum over positions, the largest and the median, and how much of the sum the top tenth of
+  the positions holds. An even map has about 0.10 there.
+- **Dose.** 1, 4, 16, 64 or all tokens are swapped together, chosen at random, by norm or by
+  the attention CLS pays them. If special tokens carry the animal, the `norm` or `attention`
+  column lies far above `random` at small doses.
+- **Outliers.** Tokens whose norm lies more than 4 robust standard deviations above their
+  image's median, with their mean fraction against the other tokens'.
+- **Proxies.** Rank correlation between each proxy and the measured fraction: across
+  positions within a pair (with an interval), and between the per-position means. The
+  proxies are the attention from CLS in the block that first reads the swapped token and in
+  the last block, the token's norm, how much the token differs between the two images, and
+  its cosine similarity to CLS at the output. `difference` is a reference, not a proxy
+  anyone uses: a token that differs more has more to transmit.
+
+Compare the runs with and without registers. This script reads the CLS embedding only.
 
 ## Figures
 

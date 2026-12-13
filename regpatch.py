@@ -442,6 +442,13 @@ def attention_readout(
     return out
 
 
+@torch.no_grad()
+def attention_weights(block: nn.Module, x: Tensor, reader: int) -> Tensor:
+    """The attention one reader token pays to every token in one block, (B, H, N). Each row sums to 1."""
+    logits, _ = _attention_parts(block, x)
+    return logits[:, :, reader].softmax(dim=-1)
+
+
 class ValuePathOverride:
     """Replace what one block's attention delivers FROM a source group TO reader tokens.
 
