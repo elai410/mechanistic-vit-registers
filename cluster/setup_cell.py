@@ -143,6 +143,11 @@ try:
         if not os.path.isfile(own):
             run("Own environment", f"-m venv {shlex.quote(ENVDIR)}")
         PY = own
+        # The scripts must see this environment's packages only. A notebook started from a software module sets
+        # PYTHONPATH to that module's packages, and Python would look there before the environment's own.
+        if ENV.pop("PYTHONPATH", None):
+            print("The notebook's PYTHONPATH is not passed on to the scripts.")
+        ENV["PYTHONNOUSERSITE"] = "1"
         # about 3 GB the first time; pip is silent for minutes while it downloads and unpacks
         run("Packages", "-m pip install -r requirements.txt")
     run("Package check", f"-c {shlex.quote(CHECK)} {'gpu' if gpu else 'cpu'}", show="(import every package and try the GPU)")
