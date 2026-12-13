@@ -23,7 +23,7 @@ Everything here is inference only. Nothing is trained and no gradients are neede
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence, Union
 
 import torch
@@ -196,28 +196,36 @@ class Interchange:
         self._site_modules = self.blocks + [model.norm]
 
     # -- hooks -------------------------------------------------------------------------
+    @staticmethod
+    def _apply(ops: List[Op], rec: Tensor, donor: Optional[Tensor]) -> Tensor:
+        """Overwrite the masked tokens of the recipients' stream ``rec`` (B, N, D).
+
+        donor  the donors' clean stream at the same site, (B, N, D), or None
+        """
+        new = rec
+        for op in ops:
+            m = op.mask.to(rec.device)[..., None]
+            if op.source == "donor":
+                if donor is None:
+                    raise ValueError("source='donor' needs donor images")
+                src = donor.to(dtype=rec.dtype)
+            elif op.source == "zero":
+                src = torch.zeros_like(rec)
+            elif op.source == "value":
+                src = op.value.to(device=rec.device, dtype=rec.dtype).expand_as(rec)
+            elif op.source == "noise":
+                g = torch.Generator(device="cpu").manual_seed(op.seed)
+                eps = torch.randn(rec.shape, generator=g).to(device=rec.device, dtype=rec.dtype)
+                src = op.mean.to(rec) + op.std.to(rec) * eps
+            else:
+                raise ValueError(f"unknown source {op.source!r}")
+            new = torch.where(m, src, new)
+        return new
+
     def _make_hook(self, ops: List[Op], n_rec: int, has_donor: bool):
         def hook(module, args):
             h = args[0]
-            rec = h[:n_rec]
-            new = rec
-            for op in ops:
-                m = op.mask.to(h.device)[..., None]
-                if op.source == "donor":
-                    if not has_donor:
-                        raise ValueError("source='donor' needs donor images")
-                    src = h[n_rec: 2 * n_rec]
-                elif op.source == "zero":
-                    src = torch.zeros_like(rec)
-                elif op.source == "value":
-                    src = op.value.to(device=h.device, dtype=h.dtype).expand_as(rec)
-                elif op.source == "noise":
-                    g = torch.Generator(device="cpu").manual_seed(op.seed)
-                    eps = torch.randn(rec.shape, generator=g).to(device=h.device, dtype=h.dtype)
-                    src = op.mean.to(h) + op.std.to(h) * eps
-                else:
-                    raise ValueError(f"unknown source {op.source!r}")
-                new = torch.where(m, src, new)
+            new = self._apply(ops, h[:n_rec], h[n_rec: 2 * n_rec] if has_donor else None)
             h = torch.cat([new, h[n_rec:]], dim=0) if has_donor else new
             return (h,) + tuple(args[1:])
 
@@ -269,12 +277,15 @@ class Interchange:
         x: Tensor,
         sites: Optional[Iterable[int]] = None,
         select=None,
-    ) -> Dict[int, Tensor]:
+        return_tokens: bool = False,
+    ):
         """Clean residual streams at the requested sites, {site: (B, N, D)}.
 
         Use it to compute dataset means, variance partitions and probes.
         ``select`` is an optional function applied to each (B, N, D) stream before it is
         stored, e.g. ``lambda h: h[:, :5]`` to keep only CLS and registers and save memory.
+        With ``return_tokens=True`` the final, normalized token sequence of the same forward
+        pass is returned as well: (streams, tokens).
         """
         sites = list(range(self.L + 1)) if sites is None else list(sites)
         store: Dict[int, Tensor] = {}
@@ -289,11 +300,47 @@ class Interchange:
         try:
             for s in sites:
                 handles.append(self._site_modules[s].register_forward_pre_hook(make(s)))
-            self.model.forward_features(x)
+            tokens = self.model.forward_features(x)
         finally:
             for h in handles:
                 h.remove()
-        return store
+        return (store, tokens) if return_tokens else store
+
+    @torch.no_grad()
+    def run_from(self, site: int, h: Tensor, plan: Optional[Plan] = None, donor: Optional[Dict[int, Tensor]] = None) -> Tensor:
+        """Finish a forward pass from the stream ``h`` that enters ``site``. Returns final tokens (B, N, D).
+
+        This is the fast route for sweeps. A plan that only touches sites from ``site`` on
+        leaves everything before it clean, so the blocks before it need not run again, and
+        donors are never edited, so their streams can be recorded once and reused:
+
+            h      the recipients' clean stream at ``site``, as recorded by collect()
+            donor  {site: (B, N, D)} the donors' clean streams, needed at every site where
+                   the plan copies from the donor
+
+        With those inputs the result equals run(x_rec, x_don, plan)['rec'] up to float
+        round-off. test_sanity.py checks that equality.
+        """
+        plan = plan or {}
+        for s, ops in plan.items():
+            if not site <= s <= self.L:
+                raise ValueError(f"plan touches site {s}, outside {site}..{self.L}")
+            for op in ops:
+                assert op.mask.shape == (h.shape[0], self.layout.n_tokens), (
+                    f"mask shape {tuple(op.mask.shape)} != {(h.shape[0], self.layout.n_tokens)}"
+                )
+        for s in range(site, self.L + 1):
+            ops = plan.get(s)
+            if ops:
+                d = None
+                if any(op.source == "donor" for op in ops):
+                    if donor is None or s not in donor:
+                        raise ValueError(f"the plan copies from the donor at site {s}, but no donor stream was given for it")
+                    d = donor[s]
+                h = self._apply(ops, h, d)
+            if s < self.L:
+                h = self.blocks[s](h)
+        return self.model.norm(h)
 
     def cls(self, tokens: Tensor) -> Tensor:
         """CLS embedding from a final token sequence."""
@@ -304,6 +351,36 @@ class Interchange:
 
     def reg_tokens(self, tokens: Tensor) -> Tensor:
         return tokens[:, self.layout.reg_indices]
+
+
+# --------------------------------------------------------------------------------------
+# Token-group summaries (what the 'stored' analyses and the probes look at)
+# --------------------------------------------------------------------------------------
+def group_names(layout: TokenLayout, common: bool = False) -> List[str]:
+    """Names of the summaries returned by group_summaries, in order."""
+    return ["cls"] + [f"reg{i}" for i in range(layout.n_reg)] + ["fg_patches", "bg_patches"] + (["bg_common"] if common else [])
+
+
+def group_summaries(layout: TokenLayout, h: Tensor, fg_w: Tensor, bg_w: Tensor, common_w: Optional[Tensor] = None) -> Tensor:
+    """One summary vector per token group, (B, G, D), from a residual stream h (B, N, D).
+
+    In order: the CLS token, each register, the mean of the patch tokens selected by fg_w
+    (the object's interior) and the mean of those selected by bg_w (pure background).
+    fg_w and bg_w are (B, P) weights, 1 on the selected patches.
+
+    common_w, if given, is one (P,) weight vector shared by every image: the positions that
+    show pure background whichever object is pasted. Its mean is appended as 'bg_common'.
+    Which positions bg_w selects depends on the object's outline, so that summary knows a
+    little about the object before any block has run. The common positions do not.
+    """
+    h = h.float()
+    pt = h[:, layout.patch_start:]
+    parts = [h[:, layout.cls_index]] + [h[:, r] for r in layout.reg_indices]
+    parts.append((pt * fg_w[..., None]).sum(1) / fg_w.sum(1, keepdim=True).clamp_min(1))
+    parts.append((pt * bg_w[..., None]).sum(1) / bg_w.sum(1, keepdim=True).clamp_min(1))
+    if common_w is not None:
+        parts.append((pt * common_w[None, :, None]).sum(1) / common_w.sum().clamp_min(1))
+    return torch.stack(parts, 1)
 
 
 # --------------------------------------------------------------------------------------

@@ -18,7 +18,7 @@ import torch
 
 from fbx import synthetic_fbx
 from regpatch import (
-    Interchange, ValuePathOverride, attention_readout, clamp, single_site, token_mask, transmitted_fraction,
+    Interchange, ValuePathOverride, attention_readout, clamp, merge_plans, single_site, token_mask, transmitted_fraction,
 )
 from stats import equivalence, pigeonhole_bootstrap, variance_components
 
@@ -117,6 +117,14 @@ def run_model_checks(name: str, pretrained: bool) -> None:
         own = ic.run(xr, None, clamp(range(L + 1), reg_mask, source="value", values=vals))["rec"]
         check("clamp to own trajectory is a no-op", maxdiff(own, plain_r) < ATOL, f"max diff {maxdiff(own, plain_r):.2e}")
 
+        # 8b. Register subsets add up to the whole group: swapping registers 0 and 1, then 2 and 3,
+        #     at one site is the same edit as swapping all four.
+        halves = merge_plans(single_site(mid, token_mask(lay, n, reg=[0, 1])), single_site(mid, token_mask(lay, n, reg=[2, 3])))
+        d_sub = maxdiff(ic.run(xr, xd, halves)["rec"], ic.run(xr, xd, single_site(mid, reg_mask))["rec"])
+        one = token_mask(lay, n, reg=[2])
+        check("register subsets add up to the whole group", d_sub < ATOL and int(one.sum()) == n and bool(one[:, lay.reg_indices[2]].all()),
+              f"max diff {d_sub:.2e}")
+
         # 9. A mid-depth register swap must show up somewhere at the output.
         swapped = ic.run(xr, xd, single_site(mid, reg_mask))["rec"]
         if not pretrained:
@@ -158,6 +166,38 @@ def run_model_checks(name: str, pretrained: bool) -> None:
     n1 = ic.run(xr, None, single_site(mid, cls_mask, source="noise", mean=mu, std=sd, seed=7))["rec"]
     n2 = ic.run(xr, None, single_site(mid, cls_mask, source="noise", mean=mu, std=sd, seed=7))["rec"]
     check("zero and noise sources run; noise is seeded", torch.isfinite(z).all().item() and maxdiff(n1, n2) == 0.0)
+
+    # 16. The fast route used by the sweeps: record the clean streams once, then continue
+    #     from the recipients' stream at a site instead of running the whole model again.
+    #     It must give what the full run gives, for every kind of plan. The tolerance is the
+    #     strict one: starting the clamp one site late moves a random model by about 7e-5.
+    streams_r, tokens_r = ic.collect(xr, return_tokens=True)
+    streams_d = ic.collect(xd)
+    check("collect returns the final tokens of a plain forward", maxdiff(tokens_r, plain_r) < ATOL, f"max diff {maxdiff(tokens_r, plain_r):.2e}")
+    masks = [cls_mask, token_mask(lay, n, patches=common), token_mask(lay, n, patches=~common)] + ([reg_mask] if lay.n_reg else [])
+    worst_single = worst_clamp = 0.0
+    for s in sorted({0, 1, mid, L - 1, L}):
+        for m in masks:
+            plan = single_site(s, m)
+            worst_single = max(worst_single, maxdiff(ic.run_from(s, streams_r[s], plan, streams_d), ic.run(xr, xd, plan)["rec"]))
+            if s < L:
+                plan = clamp(range(s, L), m)
+                worst_clamp = max(worst_clamp, maxdiff(ic.run_from(s, streams_r[s], plan, streams_d), ic.run(xr, xd, plan)["rec"]))
+    check("continuing from a recorded stream equals the full run (single site)", worst_single < ATOL, f"max diff {worst_single:.2e}")
+    check("continuing from a recorded stream equals the full run (clamped)", worst_clamp < ATOL, f"max diff {worst_clamp:.2e}")
+    other = [single_site(mid, cls_mask, source="zero"),
+             clamp(range(mid, L), cls_mask, source="value", values=streams_d),
+             single_site(mid, cls_mask, source="noise", mean=mu, std=sd, seed=7)]
+    worst = max(maxdiff(ic.run_from(mid, streams_r[mid], p), ic.run(xr, None, p)["rec"]) for p in other)
+    check("continuing from a recorded stream equals the full run (zero, value, noise)", worst < ATOL, f"max diff {worst:.2e}")
+    refused = 0
+    for bad in (lambda: ic.run_from(mid, streams_r[mid], single_site(mid - 1, cls_mask), streams_d),     # touches an earlier site
+                lambda: ic.run_from(mid, streams_r[mid], single_site(mid, cls_mask))):                   # donor stream missing
+        try:
+            bad()
+        except ValueError:
+            refused += 1
+    check("the fast route refuses a plan it cannot honor", refused == 2)
 
     # 14. Attention read-out: group contributions plus bias equal the true attention update.
     streams = ic.collect(xr, sites=[mid])
