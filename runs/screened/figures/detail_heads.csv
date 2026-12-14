@@ -1100,3 +1100,102 @@ ViT-g/14 with registers,scene differs,scene logits,registers of an unrelated ima
 ViT-g/14 with registers,scene differs,scene logits,registers of an unrelated image (sham),32,0.0018263096331684239,-0.011545017932449154,0.014284209917991205
 ViT-g/14 with registers,scene differs,scene logits,registers of an unrelated image (sham),36,0.0001483647198614504,-0.00810180255887773,0.007760113548596939
 ViT-g/14 with registers,scene differs,scene logits,registers of an unrelated image (sham),40,0.0,0.0,0.0
+ViT-g/14 without registers,animal differs,cat/dog log-odds,CLS,0,0.9559868325752758,0.9451154214461656,0.9657046428981454
+ViT-g/14 without registers,animal differs,cat/dog log-odds,CLS,4,0.955987764868548,0.9451133321982041,0.9656990358878454
+ViT-g/14 without registers,animal differs,cat/dog log-odds,CLS,8,0.9559837499500272,0.9451161204402355,0.9657001093058378
+ViT-g/14 without registers,animal differs,cat/dog log-odds,CLS,12,0.9559738261417194,0.9451208499582676,0.9657058073015554
+ViT-g/14 without registers,animal differs,cat/dog log-odds,CLS,16,0.9559817166112224,0.9451309816048844,0.9657021822687913
+ViT-g/14 without registers,animal differs,cat/dog log-odds,CLS,20,0.9559791783589376,0.9451391020541611,0.9657065255114979
+ViT-g/14 without registers,animal differs,cat/dog log-odds,CLS,24,0.9559687455232888,0.945092514489999,0.9656760105781231
+ViT-g/14 without registers,animal differs,cat/dog log-odds,CLS,28,0.9559181021303416,0.9450581355269739,0.9656270299049958
+ViT-g/14 without registers,animal differs,cat/dog log-odds,CLS,32,0.9557965200725813,0.9450075796644922,0.9655778069483761
+ViT-g/14 without registers,animal differs,cat/dog log-odds,CLS,36,0.9566321848348484,0.9461115575623524,0.9662466264506249
+ViT-g/14 without registers,animal differs,cat/dog log-odds,CLS,40,1.0,1.0,1.0
+ViT-g/14 without registers,animal differs,cat/dog log-odds,object patches,0,1.0,1.0,1.0
+ViT-g/14 without registers,animal differs,cat/dog log-odds,object patches,4,0.9999518073768224,0.9997084600455711,1.0001662843779189
+ViT-g/14 without registers,animal differs,cat/dog log-odds,object patches,8,1.0001280160945072,0.9996872020916863,1.0006509711252174
+ViT-g/14 without registers,animal differs,cat/dog log-odds,object patches,12,1.0002006567224175,0.9995207859821122,1.000977459294976
+ViT-g/14 without registers,animal differs,cat/dog log-odds,object patches,16,0.9993990348741957,0.9980589306776296,1.0004605739785057
+ViT-g/14 without registers,animal differs,cat/dog log-odds,object patches,20,0.9983747668765338,0.9961462249619775,0.9999335752924854
+ViT-g/14 without registers,animal differs,cat/dog log-odds,object patches,24,0.9972659125219124,0.9941692527786158,0.9996908795545756
+ViT-g/14 without registers,animal differs,cat/dog log-odds,object patches,28,0.9936607373770122,0.9883825667299989,0.9982452469873171
+ViT-g/14 without registers,animal differs,cat/dog log-odds,object patches,32,0.9443837638904584,0.926174574143314,0.9608150954108372
+ViT-g/14 without registers,animal differs,cat/dog log-odds,object patches,36,0.4245746861353692,0.36670274974249195,0.48186569875569596
+ViT-g/14 without registers,animal differs,cat/dog log-odds,object patches,40,0.0,0.0,0.0
+ViT-g/14 without registers,animal differs,cat/dog log-odds,background patches,0,-0.001365827323314459,-0.0065457570643495475,0.0033571330422316964
+ViT-g/14 without registers,animal differs,cat/dog log-odds,background patches,4,-0.0013974266692245276,-0.006531844079314461,0.0033276838901331336
+ViT-g/14 without registers,animal differs,cat/dog log-odds,background patches,8,-0.001495439297224963,-0.006707354636348267,0.0031936237958014027
+ViT-g/14 without registers,animal differs,cat/dog log-odds,background patches,12,-0.0014200358019850739,-0.006583799789927956,0.003267739664043055
+ViT-g/14 without registers,animal differs,cat/dog log-odds,background patches,16,-0.001383171996762497,-0.006553258435826461,0.003398804764542375
+ViT-g/14 without registers,animal differs,cat/dog log-odds,background patches,20,-0.001495114276253005,-0.006591044723202396,0.0031025305573479387
+ViT-g/14 without registers,animal differs,cat/dog log-odds,background patches,24,-0.0016250135982452186,-0.006716893659924994,0.002829801586814234
+ViT-g/14 without registers,animal differs,cat/dog log-odds,background patches,28,-0.0015914067529881012,-0.006354965479637212,0.0026127555747066833
+ViT-g/14 without registers,animal differs,cat/dog log-odds,background patches,32,-0.0017798504089115244,-0.005964043906853014,0.0020458671630274425
+ViT-g/14 without registers,animal differs,cat/dog log-odds,background patches,36,-0.0016682058298575241,-0.004331173524392438,0.0006047856740682074
+ViT-g/14 without registers,animal differs,cat/dog log-odds,background patches,40,0.0,0.0,0.0
+ViT-g/14 without registers,animal differs,breed logits,CLS,0,0.949677687069833,0.9394944514456806,0.9587174590721673
+ViT-g/14 without registers,animal differs,breed logits,CLS,4,0.9496763813846189,0.9395009106714066,0.9587176828032535
+ViT-g/14 without registers,animal differs,breed logits,CLS,8,0.9496739350876099,0.9395069277442208,0.9587242438103566
+ViT-g/14 without registers,animal differs,breed logits,CLS,12,0.9496743893729721,0.9395214427916064,0.9587437983738677
+ViT-g/14 without registers,animal differs,breed logits,CLS,16,0.949680735293797,0.9395444258412337,0.9587400365113751
+ViT-g/14 without registers,animal differs,breed logits,CLS,20,0.9496864416643576,0.9395454246114835,0.9587336911232279
+ViT-g/14 without registers,animal differs,breed logits,CLS,24,0.949663721922932,0.9394672640055077,0.9587359896225148
+ViT-g/14 without registers,animal differs,breed logits,CLS,28,0.9495977433327859,0.9393284076968312,0.9586830730322915
+ViT-g/14 without registers,animal differs,breed logits,CLS,32,0.9493313841010144,0.9390220741016742,0.9584599103128885
+ViT-g/14 without registers,animal differs,breed logits,CLS,36,0.9494643607442057,0.9389971634383287,0.9585412152355706
+ViT-g/14 without registers,animal differs,breed logits,CLS,40,1.0,1.0,1.0
+ViT-g/14 without registers,animal differs,breed logits,object patches,0,1.0,1.0,1.0
+ViT-g/14 without registers,animal differs,breed logits,object patches,4,0.9999615142521949,0.9997592248297378,1.0001539906953987
+ViT-g/14 without registers,animal differs,breed logits,object patches,8,1.0001155189217255,0.999745458124956,1.000567231840076
+ViT-g/14 without registers,animal differs,breed logits,object patches,12,1.000122829020342,0.9994955270945494,1.0009130537140283
+ViT-g/14 without registers,animal differs,breed logits,object patches,16,0.9992620218231281,0.9978069083688424,1.0003769048778586
+ViT-g/14 without registers,animal differs,breed logits,object patches,20,0.9980106376229427,0.9960000121338412,0.9994077314190339
+ViT-g/14 without registers,animal differs,breed logits,object patches,24,0.9952762760443569,0.9923978252639305,0.9974625368441993
+ViT-g/14 without registers,animal differs,breed logits,object patches,28,0.9843478590942814,0.9788310013950334,0.9886158895009448
+ViT-g/14 without registers,animal differs,breed logits,object patches,32,0.9213169076384374,0.9068131918682162,0.9335783586518007
+ViT-g/14 without registers,animal differs,breed logits,object patches,36,0.4246603662640975,0.37630321438117964,0.4739381885262528
+ViT-g/14 without registers,animal differs,breed logits,object patches,40,0.0,0.0,0.0
+ViT-g/14 without registers,animal differs,breed logits,background patches,0,0.0001191646575543136,-0.005614752759210945,0.005690237322405232
+ViT-g/14 without registers,animal differs,breed logits,background patches,4,6.572860987488112e-05,-0.005735823726201153,0.005655577522436847
+ViT-g/14 without registers,animal differs,breed logits,background patches,8,-2.4001696024122133e-05,-0.00581441994152946,0.0056680056378889
+ViT-g/14 without registers,animal differs,breed logits,background patches,12,-0.0001362733088644106,-0.0059836113048570665,0.0056103686712424055
+ViT-g/14 without registers,animal differs,breed logits,background patches,16,-0.0002663222945133098,-0.0061958169567649145,0.005471130370155717
+ViT-g/14 without registers,animal differs,breed logits,background patches,20,-0.0003118095226460761,-0.006347598091067677,0.005191899834700479
+ViT-g/14 without registers,animal differs,breed logits,background patches,24,-0.0002939272663825173,-0.006154106462068209,0.0050650551082896044
+ViT-g/14 without registers,animal differs,breed logits,background patches,28,-0.00039375878763536765,-0.005913985007738862,0.004543735111184252
+ViT-g/14 without registers,animal differs,breed logits,background patches,32,-0.0009688596328127613,-0.00557271837238429,0.003334499511295934
+ViT-g/14 without registers,animal differs,breed logits,background patches,36,-0.0015950913452437744,-0.003989056409469171,0.0006048003969250135
+ViT-g/14 without registers,animal differs,breed logits,background patches,40,0.0,0.0,0.0
+ViT-g/14 without registers,scene differs,scene logits,CLS,0,0.8717723894648711,0.8539921200936053,0.8871366429665928
+ViT-g/14 without registers,scene differs,scene logits,CLS,4,0.8717440938322728,0.8538875288133791,0.8871754389537455
+ViT-g/14 without registers,scene differs,scene logits,CLS,8,0.8717159695556694,0.853835528580381,0.8871741776814648
+ViT-g/14 without registers,scene differs,scene logits,CLS,12,0.8717641852216161,0.8538354449488886,0.8872358900948886
+ViT-g/14 without registers,scene differs,scene logits,CLS,16,0.8717774599990424,0.8538545327744296,0.8872634257755156
+ViT-g/14 without registers,scene differs,scene logits,CLS,20,0.8718630476510477,0.8539193197495176,0.8873144941366001
+ViT-g/14 without registers,scene differs,scene logits,CLS,24,0.8718312998293428,0.8542676019340161,0.8873145595282271
+ViT-g/14 without registers,scene differs,scene logits,CLS,28,0.8719687087638207,0.8544511338849822,0.8877101287994421
+ViT-g/14 without registers,scene differs,scene logits,CLS,32,0.8722051733964284,0.8548820231156518,0.8876950831037812
+ViT-g/14 without registers,scene differs,scene logits,CLS,36,0.8712338095568481,0.8544619190087032,0.8867297199486394
+ViT-g/14 without registers,scene differs,scene logits,CLS,40,1.0,1.0,1.0
+ViT-g/14 without registers,scene differs,scene logits,object patches,0,0.004800335522128287,-0.013736035337161669,0.026009974367611426
+ViT-g/14 without registers,scene differs,scene logits,object patches,4,0.004740129822726109,-0.013934675286288473,0.02588513681226404
+ViT-g/14 without registers,scene differs,scene logits,object patches,8,0.004363213605292219,-0.014351875707199728,0.025336014130066527
+ViT-g/14 without registers,scene differs,scene logits,object patches,12,0.004241992172577335,-0.014580518113793732,0.025307105105975274
+ViT-g/14 without registers,scene differs,scene logits,object patches,16,0.004034354101182744,-0.015032010039199578,0.025469038805224484
+ViT-g/14 without registers,scene differs,scene logits,object patches,20,0.004389396209948451,-0.014632665670726588,0.025653576424665234
+ViT-g/14 without registers,scene differs,scene logits,object patches,24,0.004758150580144508,-0.013955225469544794,0.025709377041914096
+ViT-g/14 without registers,scene differs,scene logits,object patches,28,0.005234963248950336,-0.011767117265077716,0.025074344232415294
+ViT-g/14 without registers,scene differs,scene logits,object patches,32,0.002865126390755368,-0.011067455803938739,0.019404409308876935
+ViT-g/14 without registers,scene differs,scene logits,object patches,36,-0.002133375785717307,-0.010022366712012412,0.007702346148193143
+ViT-g/14 without registers,scene differs,scene logits,object patches,40,0.0,0.0,0.0
+ViT-g/14 without registers,scene differs,scene logits,background patches,0,1.0,1.0,1.0
+ViT-g/14 without registers,scene differs,scene logits,background patches,4,0.9985102343686986,0.9964914081860315,1.0004582691953312
+ViT-g/14 without registers,scene differs,scene logits,background patches,8,0.9959697654939718,0.9929323210743961,0.9987211940361749
+ViT-g/14 without registers,scene differs,scene logits,background patches,12,0.9913389934542426,0.9873010915208957,0.9949460814514065
+ViT-g/14 without registers,scene differs,scene logits,background patches,16,0.9829521769212232,0.9774591288052691,0.9878935441278958
+ViT-g/14 without registers,scene differs,scene logits,background patches,20,0.965998012384903,0.9574792367746511,0.9728426778939862
+ViT-g/14 without registers,scene differs,scene logits,background patches,24,0.9336279426612213,0.9211801808419703,0.9452513030229682
+ViT-g/14 without registers,scene differs,scene logits,background patches,28,0.8752110257039379,0.8543682530438174,0.8941564497810801
+ViT-g/14 without registers,scene differs,scene logits,background patches,32,0.7709782820394457,0.7417569809315171,0.7986944616513721
+ViT-g/14 without registers,scene differs,scene logits,background patches,36,0.516435764890639,0.4865166278590292,0.5486640624579304
+ViT-g/14 without registers,scene differs,scene logits,background patches,40,0.0,0.0,0.0

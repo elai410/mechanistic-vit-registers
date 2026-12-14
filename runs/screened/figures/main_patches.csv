@@ -5,15 +5,21 @@ ViT-B/14 with registers,stored: breed read from background patches,12,0.45570291
 ViT-B/14 without registers,stored: breed read from background patches,12,0.4986737400530505,0.4344827586206897,0.5596816976127321
 ViT-L/14 with registers,stored: breed read from background patches,24,0.3745358090185677,0.3267639257294429,0.420159151193634
 ViT-L/14 without registers,stored: breed read from background patches,24,0.6074270557029179,0.5411140583554376,0.6673740053050398
+ViT-g/14 with registers,stored: breed read from background patches,40,0.5034482758620691,0.44350132625994704,0.5655172413793104
+ViT-g/14 without registers,stored: breed read from background patches,40,0.6885941644562334,0.6238726790450928,0.7453580901856763
 ViT-S/14 with registers,used: animal passed on by background patches,0,0.007531242280955077,0.005771476077469527,0.009736755833112084
 ViT-S/14 without registers,used: animal passed on by background patches,0,0.00877594895751412,0.0066940101227871765,0.011340933879724442
 ViT-B/14 with registers,used: animal passed on by background patches,0,0.009451335868643171,0.006268146143237989,0.013538855283846858
 ViT-B/14 without registers,used: animal passed on by background patches,0,0.007955260749790282,0.00544553153255792,0.01136362624484825
 ViT-L/14 with registers,used: animal passed on by background patches,0,0.013729558615311872,0.008016111264734407,0.02057706230768473
 ViT-L/14 without registers,used: animal passed on by background patches,0,0.013183387125876198,0.008136280160265094,0.019717388092855826
+ViT-g/14 with registers,used: animal passed on by background patches,0,0.009584043248163551,0.0030115844936750126,0.01812132347025661
+ViT-g/14 without registers,used: animal passed on by background patches,0,0.006892552947836326,0.0030210627281345723,0.011730897207073206
 ViT-S/14 with registers,used: scene passed on by object patches,0,0.09910508310062766,0.08254178530461945,0.11759800010553716
 ViT-S/14 without registers,used: scene passed on by object patches,0,0.11567686271364473,0.09801698607214096,0.13419956056360216
 ViT-B/14 with registers,used: scene passed on by object patches,0,0.08554761655973739,0.06872129177632519,0.10710675229730807
 ViT-B/14 without registers,used: scene passed on by object patches,0,0.11658607010635602,0.0972209096861035,0.13600272479582945
 ViT-L/14 with registers,used: scene passed on by object patches,0,0.07547610320039445,0.058401181461392664,0.09548563876377715
 ViT-L/14 without registers,used: scene passed on by object patches,0,0.11981914848361878,0.09619218499056696,0.1469366159321186
+ViT-g/14 with registers,used: scene passed on by object patches,0,0.05715281148629876,0.037864440069122304,0.07825948235785392
+ViT-g/14 without registers,used: scene passed on by object patches,0,0.07434328028489201,0.04519448445764337,0.10937035083096346

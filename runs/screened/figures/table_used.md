@@ -90,3 +90,14 @@
 | scene differs | object patches | 0.057 [0.038, 0.078] | present | 0.026 (32) |  |
 | scene differs | background patches | 1.000 [1.000, 1.000] | used | 1.000 (0) |  |
 | scene differs | registers of an unrelated image (sham) | 0.013 [0.001, 0.028] | inconclusive | 0.009 (32) |  |
+
+**ViT-g/14 without registers** (each token group held at the donor's values from the first site on)
+
+| Pair | Tokens | Transmitted fraction [90% interval] | Verdict | Largest single-site value (site) | Minus sham [90% interval] |
+| --- | --- | --- | --- | --- | --- |
+| animal differs | CLS | 0.957 [0.950, 0.964] | used | 0.601 (36) |  |
+| animal differs | object patches | 1.000 [1.000, 1.000] | used | 1.000 (0) |  |
+| animal differs | background patches | 0.007 [0.003, 0.012] | negligible | 0.003 (32) |  |
+| scene differs | CLS | 0.906 [0.892, 0.918] | used | 0.530 (36) |  |
+| scene differs | object patches | 0.074 [0.045, 0.109] | present | 0.041 (32) |  |
+| scene differs | background patches | 1.000 [1.000, 1.000] | used | 1.000 (0) |  |

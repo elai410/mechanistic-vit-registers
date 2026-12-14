@@ -32,16 +32,24 @@ pairs). That run used every plate and cutout, before screening.
 
 **On pretrained weights (RTX A5000, 2026-12-13 and 2026-12-14):** every script ran for ViT-S/14,
 ViT-B/14 and ViT-L/14 on the screened image set (65 cutouts on 29 plates). The outputs are in
-`runs/screened`. The built-in comparison of the fast route with the full run failed in three
-runs of models without registers: the pilot at ViT-B/14, and the shortcut script at ViT-B/14
-and ViT-L/14. For each, a route check then compared every reported fraction through both
-routes, and they agreed (`runs/screened/routecheck_*`). The two controls of the register
-result ran for the three sizes. For ViT-g/14 the pilot with registers, remove against replace
-and the baseline ran with smaller settings and passed their checks, and the probes ran with
-and without registers at every third site. The pilot without registers at ViT-g/14 failed the
-same built-in comparison; its results are kept out of `runs/screened` until a route check has
-compared its fractions through both routes. The probes run no intervention and do not use the
-fast route, so the probe run without registers is stored.
+`runs/screened`. The two controls of the register result ran for the three sizes. For ViT-g/14
+the pilot with registers, remove against replace and the baseline ran with smaller settings
+and passed their checks, the pilot without registers ran with the same settings, and the
+probes ran with and without registers at every third site.
+
+The built-in comparison of the fast route with the full run failed in four runs, all of models
+without registers: the pilot at ViT-B/14 and at ViT-g/14, and the shortcut script at ViT-B/14
+and ViT-L/14. The largest difference over all output tokens was 3.1e-3 to 5.2e-3 in three of
+them and 4.9e-2 in the pilot at ViT-g/14. The tolerance is 1e-3 times the mean absolute
+activation, and at least 1e-3. That comparison looks at every element of every output token,
+and a transmitted fraction reads the class token only, so a failure need not change any
+reported number. For each of the four, and for the pilot at ViT-L/14 without registers as
+well, a route check ran the same pairs through both routes and compared every transmitted
+fraction, under a rule fixed before the first of them: the routes agree if none differs by more
+than 0.002. They agree in all five (`runs/screened/routecheck_*`); the largest difference in
+any of them is 1.3e-6. The pilot without registers at ViT-g/14 was kept out of `runs/screened`
+until its route check had run, and is stored now. Its route check drew its own 200 pairs,
+which are not the first 200 of the 300 pairs of the main run.
 
 **Offline only, with random weights or stand-in images:** the test suites (`test_*.py`). They
 check the machinery, not the results.
@@ -220,7 +228,8 @@ maintenance window does not start.
   when a run prints `sanity: FAIL` or `fast route against the full run: ... (FAIL)`.
   It checks ViT-B/14 unless `ROUTE_CHECK_SIZE` is set to `"S"`, `"L"` or `"G"` first; for
   ViT-g/14 it uses the sites and the batch of `giant_cell.py`. A route that already finished
-  is skipped when the cell runs again.
+  is skipped when the cell runs again. For ViT-g/14 the two routes took 23 and 55 minutes on
+  an RTX A5000.
 - `cluster/shortcut_route_check_cell.py` does the same for the shortcut script. For ViT-B/14
   and ViT-L/14 without registers it runs `shortcut.py` twice with the settings of the original
   run, once with the fast route and once with `--full-run` (the whole model again for every
