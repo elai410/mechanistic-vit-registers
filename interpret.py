@@ -137,7 +137,9 @@ def main():
             singles = sum(a[p + f"extras/reg{k}/num"] for k in range(4))
             four = a[p + "extras/four_same_patches/num"]
             e, es = J[s]["used"][f"swap_{donor}"]["reg"]["clamp"][0], J[s]["used"][f"swap_{donor}"]["reg_sham"]["clamp"][0]
-            rows.append({"size": s, "pairs": donor, "n_pairs": len(den), "donor swap": fmt(e_raw, d_raw), "sham": fmt(e_sham, d_sham),
+            # The donor swap alone does not depend on the sham image, so its interval is the run's own (pair identities only).
+            # Every quantity that involves the sham is resampled over the sham image's identities too.
+            rows.append({"size": s, "pairs": donor, "n_pairs": len(den), "donor swap": f"{e['tf']:+.3f} [{e['lo90']:+.3f}, {e['hi90']:+.3f}]", "sham": fmt(e_sham, d_sham),
                          "donor swap minus sham": fmt(e_raw - e_sham, d_raw - d_sham), "donor swap minus twice the sham": fmt(e_raw - 2 * e_sham, d_raw - 2 * d_sham),
                          "sham / donor swap": round(e_sham / e_raw, 2), "off-axis: donor swap": round(e["off"], 3), "off-axis: sham": round(es["off"], 3),
                          "four single registers summed minus joint": fmt(singles.sum() / den.sum() - e_raw, ratio(W, singles, den) - d_raw),
@@ -232,7 +234,8 @@ def main():
             for donor in ("scene", "object"):
                 p, W = f"swap_{donor}/", Wsham[(s, donor)]
                 den, n1, sh = a[p + "den"], a[p + f"extras/reg{k}/num"], a[p + f"extras/reg{k}_sham/num"]
-                row[f"{donor} pairs: this register alone"] = fmt(n1.sum() / den.sum(), ratio(W, n1, den))
+                own = r["used_extras"][f"swap_{donor}"][f"reg{k}"]                       # the run's own value and interval
+                row[f"{donor} pairs: this register alone"] = f"{own['tf']:+.3f} [{own['lo90']:+.3f}, {own['hi90']:+.3f}]"
                 row[f"{donor} pairs: alone minus its sham"] = fmt((n1 - sh).sum() / den.sum(), ratio(W, n1 - sh, den))
             if pr is not None:
                 for lab in ("breed", "scene"):
