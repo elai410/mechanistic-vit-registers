@@ -1,0 +1,49 @@
+model,images,edit,last_blocks_edited,breed_acc,clean_breed_acc
+ViT-S/14 with registers,300,removed,1,0.8133333333333334,0.83
+ViT-S/14 with registers,300,removed,2,0.8133333333333334,0.83
+ViT-S/14 with registers,300,removed,4,0.7966666666666666,0.83
+ViT-S/14 with registers,300,removed,12,0.7666666666666667,0.83
+ViT-S/14 with registers,300,"removed, attention renormalized",1,0.86,0.83
+ViT-S/14 with registers,300,"removed, attention renormalized",2,0.84,0.83
+ViT-S/14 with registers,300,"removed, attention renormalized",4,0.8333333333333334,0.83
+ViT-S/14 with registers,300,"removed, attention renormalized",12,0.8266666666666667,0.83
+ViT-S/14 with registers,300,replaced by its mean,1,0.8433333333333334,0.83
+ViT-S/14 with registers,300,replaced by its mean,2,0.8333333333333334,0.83
+ViT-S/14 with registers,300,replaced by its mean,4,0.83,0.83
+ViT-S/14 with registers,300,replaced by its mean,12,0.83,0.83
+ViT-S/14 with registers,300,replaced by the paired image's,1,0.8233333333333334,0.83
+ViT-S/14 with registers,300,replaced by the paired image's,2,0.8266666666666667,0.83
+ViT-S/14 with registers,300,replaced by the paired image's,4,0.8266666666666667,0.83
+ViT-S/14 with registers,300,replaced by the paired image's,12,0.8233333333333334,0.83
+ViT-B/14 with registers,300,removed,1,0.8666666666666667,0.88
+ViT-B/14 with registers,300,removed,2,0.8666666666666667,0.88
+ViT-B/14 with registers,300,removed,4,0.8566666666666667,0.88
+ViT-B/14 with registers,300,removed,12,0.8133333333333334,0.88
+ViT-B/14 with registers,300,"removed, attention renormalized",1,0.8533333333333334,0.88
+ViT-B/14 with registers,300,"removed, attention renormalized",2,0.8533333333333334,0.88
+ViT-B/14 with registers,300,"removed, attention renormalized",4,0.8533333333333334,0.88
+ViT-B/14 with registers,300,"removed, attention renormalized",12,0.8466666666666667,0.88
+ViT-B/14 with registers,300,replaced by its mean,1,0.88,0.88
+ViT-B/14 with registers,300,replaced by its mean,2,0.8833333333333333,0.88
+ViT-B/14 with registers,300,replaced by its mean,4,0.88,0.88
+ViT-B/14 with registers,300,replaced by its mean,12,0.88,0.88
+ViT-B/14 with registers,300,replaced by the paired image's,1,0.8833333333333333,0.88
+ViT-B/14 with registers,300,replaced by the paired image's,2,0.8766666666666667,0.88
+ViT-B/14 with registers,300,replaced by the paired image's,4,0.8766666666666667,0.88
+ViT-B/14 with registers,300,replaced by the paired image's,12,0.8766666666666667,0.88
+ViT-L/14 with registers,300,removed,1,0.8866666666666667,0.9066666666666666
+ViT-L/14 with registers,300,removed,2,0.89,0.9066666666666666
+ViT-L/14 with registers,300,removed,4,0.87,0.9066666666666666
+ViT-L/14 with registers,300,removed,24,0.04,0.9066666666666666
+ViT-L/14 with registers,300,"removed, attention renormalized",1,0.9,0.9066666666666666
+ViT-L/14 with registers,300,"removed, attention renormalized",2,0.8966666666666666,0.9066666666666666
+ViT-L/14 with registers,300,"removed, attention renormalized",4,0.9,0.9066666666666666
+ViT-L/14 with registers,300,"removed, attention renormalized",24,0.14333333333333334,0.9066666666666666
+ViT-L/14 with registers,300,replaced by its mean,1,0.91,0.9066666666666666
+ViT-L/14 with registers,300,replaced by its mean,2,0.9066666666666666,0.9066666666666666
+ViT-L/14 with registers,300,replaced by its mean,4,0.9,0.9066666666666666
+ViT-L/14 with registers,300,replaced by its mean,24,0.9033333333333333,0.9066666666666666
+ViT-L/14 with registers,300,replaced by the paired image's,1,0.9033333333333333,0.9066666666666666
+ViT-L/14 with registers,300,replaced by the paired image's,2,0.9033333333333333,0.9066666666666666
+ViT-L/14 with registers,300,replaced by the paired image's,4,0.9033333333333333,0.9066666666666666
+ViT-L/14 with registers,300,replaced by the paired image's,24,0.8966666666666666,0.9066666666666666

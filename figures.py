@@ -1,27 +1,43 @@
 """Figures and tables for the paper, drawn from the saved results of the runs.
 
-    python figures.py runs/pilot_S_reg runs/pilot_S_noreg runs/baseline_S_reg runs/probes_S_reg --out figures
-    python figures.py runs --skip unscreened --out figures        # every run found under runs/
+    python figures.py runs/screened --out figures                  # every run found under runs/screened
+    python figures.py runs/pilot_S_reg runs/baseline_S_reg --out figures
+    python figures.py runs/screened --out figures --format pdf --width 6.75
 
-Each folder is searched for pilot_results.json, baseline_results.json and probes_results.json.
-Nothing is recomputed: every number drawn here was printed by the run that made it. A
-figure is skipped when no run holds what it needs.
+Each folder is searched for the results files of pilot.py, baseline.py, probes.py and mechanism.py.
+Folders named routecheck... repeat a run on the other route and are left out. Folders named
+control_... hold the control runs of cluster/controls_cell.py. Nothing is recomputed: every
+number drawn here was printed by the run that made it, except in main_depth, which draws a
+table written by interpret.py (looked for in <folder>/analysis, then in analysis_out).
+A figure is skipped when no run holds what it needs.
 
-    table1_baseline.md / .csv   the baseline: accuracy under each replacement, per model
-    fig1_baseline.png           the same as changes from clean, against the preset margin
-    fig2_stored.png             what each token holds: constant share, object and scene shares
-    fig2_probes.png             what can be read from each token: probe accuracy by depth
-    fig3_used.png               what the output uses: transmitted fraction for every token group
-    fig4_registers.png          registers against the sham, and the final-register control
-    fig5_lazy.png               background-position tokens, with and without registers
-    fig6_heads.png              the same swaps read through the linear heads
-    table_used.md / .csv        the headline numbers behind figures 3 to 6
+Figures for the main text, 5.5 in wide (--width), smallest type 7 pt:
+    main_baseline          accuracy under each replacement of the registers, as change from clean
+    main_registers         what the registers pass on: the paired image, an unrelated one, a matched one
+    main_two_kinds         each register: its constant share, the scene it passes on, the breed read from it
+    main_depth             by block: attention of CLS on the registers, what it reads, what the output owes to it
+    main_patches           patches with identical pixels: what is stored in them and what they pass on
+    main_remove_replace    breed accuracy when the register part of CLS's attention is removed or replaced
+    main_controls          the register result at three sizes of the animal (needs the control runs)
+
+Figures with every depth and every model, a page each (7.2 to 7.9 in wide):
+    detail_stored          what each token holds: constant share, object and scene shares
+    detail_probes          what can be read from each token: probe accuracy by depth
+    detail_used            what the output uses: transmitted fraction for every token group
+    detail_registers       registers against the sham, their difference, and the final-register control
+    detail_lazy            patches with identical pixels, with and without registers
+    detail_heads           the same swaps read through the linear heads
+
+Tables:
+    table_baseline.md / .csv    the baseline: accuracy under each replacement, per model
+    table_used.md / .csv        each token group held at the donor's values from the first site on
 
 Next to every figure a .csv holds the values it shows.
 
 Colors mean the same thing in every figure. Token groups: CLS blue, registers orange, object
 patches green, background patches yellow, the sham and other references gray. Kind of
-information: object green, scene yellow. Model with registers orange, without blue.
+information: object green, scene yellow. Model with registers orange, without blue. Model
+size: one blue, light to dark. Every color comes with a mark of its own shape.
 """
 
 from __future__ import annotations
@@ -37,6 +53,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import numpy as np
 
 # ---- one visual system for every figure -------------------------------------------------
@@ -45,17 +62,25 @@ BLUE, ORANGE, GREEN, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"
 GROUP_COLOR = {"cls": BLUE, "reg": ORANGE, "object": GREEN, "background": YELLOW, "reg_sham": INK2}
 GROUP_LABEL = {"cls": "CLS", "reg": "registers", "object": "object patches", "background": "background patches",
                "reg_sham": "registers of an unrelated image (sham)"}
-SIZE_COLOR = {"S": "#84b9f3", "B": "#257de0", "L": "#0f4a96", "g": "#0e3d7e"}       # one hue, light to dark
+SIZE_COLOR = {"S": "#4c94e6", "B": "#1f66c2", "L": "#0b3a7a", "g": "#061f45"}       # one hue, light to dark; the lightest still reads on white
+SIZE_MARK = {"S": "o", "B": "s", "L": "D", "g": "^"}                                 # and one mark per size, so that color is never the only cue
+GROUP_MARK = {"cls": "o", "reg": "s", "object": "^", "background": "D", "reg_sham": None}
 SIZE_ORDER = ["S", "B", "L", "g"]
 LW, MS, RING = 1.5, 4.2, 0.8                                                         # line width, marker size and its surface ring, in points
 SWAPS = {"swap_object": "animal differs", "swap_scene": "scene differs"}
+W = 5.5                    # width of the main-text figures in inches: the text block of a one-column paper (--width changes it)
+SMALL = 7.0                # the smallest type in points
+FMT = "png"                # file format of the figures (--format changes it)
+STANDARD_BOX = 0.62        # side of the animal's box as a share of the image side, in every main run
+NEARLY_CONSTANT = 0.85     # a register whose constant share at the last site is above this is drawn as nearly constant
 # In a pair that differs in the animal, the patches that differ are the object's and the patches
 # that are identical show background. In a pair that differs in the scene it is the other way round.
 PATCH_ROLE = {"swap_object": {"pix_diff": "object", "pix_same": "background"},
               "swap_scene": {"pix_same": "object", "pix_diff": "background"}}
 
 plt.rcParams.update({
-    "font.family": "sans-serif", "font.size": 8, "axes.titlesize": 8.5, "axes.labelsize": 8, "legend.fontsize": 8,
+    "font.family": "sans-serif", "font.size": 8, "axes.titlesize": 8, "axes.labelsize": 8, "legend.fontsize": SMALL,
+    "xtick.labelsize": SMALL, "ytick.labelsize": SMALL, "pdf.fonttype": 42, "ps.fonttype": 42,
     "text.color": INK, "axes.labelcolor": INK2, "axes.titlecolor": INK, "xtick.color": INK2, "ytick.color": INK2,
     "axes.edgecolor": AXIS, "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6,
     "xtick.major.size": 2.5, "ytick.major.size": 0, "axes.spines.top": False, "axes.spines.right": False,
@@ -88,14 +113,16 @@ def sort_key(key: Tuple[str, bool]):
     return (SIZE_ORDER.index(key[0]), not key[1])
 
 
-def find_runs(paths: Sequence[str], skip: Sequence[str]) -> Dict[str, Dict[Tuple[str, bool], Dict]]:
-    """{'pilot' | 'baseline' | 'probes': {(size, registers): results}} from the given folders."""
-    kinds = {"pilot_results.json": "pilot", "baseline_results.json": "baseline", "probes_results.json": "probes"}
-    found: Dict[str, Dict[Tuple[str, bool], Dict]] = {k: {} for k in kinds.values()}
-    where: Dict[Tuple[str, Tuple[str, bool]], str] = {}
+def find_runs(paths: Sequence[str], skip: Sequence[str]) -> Dict[str, Dict[Tuple, Dict]]:
+    """{'pilot' | 'baseline' | 'probes' | 'mechanism': {(size, registers): results}, 'control': {(size, box): results}}."""
+    kinds = {"pilot_results.json": "pilot", "baseline_results.json": "baseline", "probes_results.json": "probes",
+             "mechanism_results.json": "mechanism"}
+    found: Dict[str, Dict[Tuple, Dict]] = {k: {} for k in list(kinds.values()) + ["control"]}
+    where: Dict[Tuple, str] = {}
     for root in paths:
         for folder, _, files in sorted(os.walk(root)):
-            if any(s in folder for s in skip):
+            base = os.path.basename(os.path.normpath(folder))
+            if any(s in folder for s in skip) or base.startswith("routecheck"):
                 continue
             for fname, kind in kinds.items():
                 if fname in files:
@@ -104,13 +131,32 @@ def find_runs(paths: Sequence[str], skip: Sequence[str]) -> Dict[str, Dict[Tuple
                     if R.get("args", {}).get("synthetic"):
                         print(f"note: {folder} is a smoke test on synthetic images")
                     key = model_tag(R["args"]["model"])
-                    if key in found[kind]:
-                        raise SystemExit(f"two {kind} runs for {model_label(key)}: {where[(kind, key)]} and {folder}. "
-                                         f"Name the folders you want, or leave one out with --skip.")
                     R["_folder"] = folder
+                    if kind == "pilot" and base.startswith("control"):           # a control run: the pilot again, at one size of the animal
+                        kind, key = "control", (key[0], round(float(R["args"].get("box_frac", STANDARD_BOX)), 2))
+                    if key in found[kind]:
+                        raise SystemExit(f"two {kind} runs for {key}: {where[(kind, key)]} and {folder}. "
+                                         f"Name the folders you want, or leave one out with --skip.")
                     found[kind][key] = R
                     where[(kind, key)] = folder
-    return {kind: dict(sorted(runs.items(), key=lambda kv: sort_key(kv[0]))) for kind, runs in found.items()}
+    order = lambda kind: (lambda kv: (SIZE_ORDER.index(kv[0][0]), kv[0][1])) if kind == "control" else (lambda kv: sort_key(kv[0]))
+    return {kind: dict(sorted(runs.items(), key=order(kind))) for kind, runs in found.items()}
+
+
+def find_analysis(paths: Sequence[str], given: Optional[str]) -> Optional[str]:
+    """The folder that holds the tables of interpret.py, or None."""
+    for folder in ([given] if given else []) + [os.path.join(p, "analysis") for p in paths] + ["analysis_out"]:
+        if os.path.exists(os.path.join(folder, "reads_by_depth.csv")):
+            return folder
+    return None
+
+
+def read_table(folder: str, name: str) -> List[Dict[str, str]]:
+    path = os.path.join(folder, name + ".csv")
+    if not os.path.exists(path):
+        return []
+    with open(path, newline="") as fh:
+        return list(csv.DictReader(fh))
 
 
 # --------------------------------------------------------------------------------------
@@ -121,7 +167,7 @@ def line(ax, xs, ys, color, lo=None, hi=None, label=None, lw=LW, marker=True, al
     if lo is not None and hi is not None:
         ax.fill_between(xs, lo, hi, color=color, alpha=0.12, linewidth=0, zorder=zorder - 1)
     ax.plot(xs, ys, color=color, lw=lw, alpha=alpha, label=label, zorder=zorder,
-            marker="o" if marker else None, ms=MS, mfc=color, mec=SURFACE, mew=RING)
+            marker=("o" if marker is True else marker or None), ms=MS, mfc=color, mec=SURFACE, mew=RING)
 
 
 def reference(ax, y, text=None, inside=False):
@@ -133,10 +179,10 @@ def reference(ax, y, text=None, inside=False):
     ax.axhline(y, color=INK2, lw=1.0, ls=(0, (5, 3.5)), zorder=1.5)
     if text and inside:
         ax.annotate(text, xy=(0.995, y), xycoords=("axes fraction", "data"), xytext=(0, 2), textcoords="offset points",
-                    ha="right", va="bottom", fontsize=6.5, color=INK2, path_effects=[pe.withStroke(linewidth=2.2, foreground=SURFACE)])
+                    ha="right", va="bottom", fontsize=SMALL, color=INK2, path_effects=[pe.withStroke(linewidth=2.2, foreground=SURFACE)])
     elif text:
         note = ax.annotate(text, xy=(1.0, y), xycoords=("axes fraction", "data"), xytext=(4, 0), textcoords="offset points",
-                           ha="left", va="center", fontsize=6.5, color=INK2, annotation_clip=False)
+                           ha="left", va="center", fontsize=SMALL, color=INK2, annotation_clip=False)
         note.set_in_layout(False)                                        # the caller leaves room for it
 
 
@@ -145,39 +191,8 @@ def titles(ax, main: str, sub: Optional[str] = None):
     ax.set_title(main, pad=15 if sub else 5)
     if sub:
         note = ax.annotate(sub, xy=(0, 1), xycoords="axes fraction", xytext=(0, 4), textcoords="offset points", ha="left", va="bottom",
-                           fontsize=7, color=INK2, annotation_clip=False)
+                           fontsize=SMALL, color=INK2, annotation_clip=False)
         note.set_in_layout(False)                                        # a long second line must not squeeze the plot
-
-
-def direct_labels(ax, series: Dict[str, Tuple[Sequence[float], Sequence[float]]], colors: Dict[str, str], names: Dict[str, str]):
-    """Name each line once, at the site where it stands furthest from the other lines.
-
-    The text stays in the ink color; a dot in the series color ties it to its line. A label
-    is left out when no site gives it room, and the legend carries the name instead.
-    """
-    lo, hi = ax.get_ylim()
-    room = 0.07 * (hi - lo)
-    taken: List[Tuple[float, float]] = []
-    for key, (xs, ys) in series.items():
-        xs, ys = np.asarray(xs, float), np.asarray(ys, float)
-        others = [np.interp(xs, np.asarray(ox, float), np.asarray(oy, float)) for k, (ox, oy) in series.items() if k != key]
-        near = np.min(np.abs(np.stack(others) - ys), axis=0) if others else np.full(len(xs), np.inf)
-        # a label is about a quarter of the plot wide: it needs room at the sites on either side as well
-        gap = np.array([near[max(0, i - 1): i + 2].min() for i in range(len(xs))])
-        span = xs[-1] - xs[0]
-        inner = [i for i in range(len(xs)) if xs[0] + 0.24 * span <= xs[i] <= xs[-1] - 0.24 * span] or list(range(len(xs)))
-        order = sorted(inner, key=lambda i: -gap[i])
-        for i in order:
-            if gap[i] < room:
-                break
-            above = ys[i] + room * 0.9 <= hi - room * 0.3
-            y = ys[i] + room * 0.8 if above else ys[i] - room * 0.8
-            if any(abs(xs[i] - tx) < 0.22 * (xs[-1] - xs[0]) and abs(y - ty) < room for tx, ty in taken):
-                continue
-            ax.annotate(names[key], xy=(xs[i], y), ha="center", va="bottom" if above else "top", fontsize=6.5, color=INK,
-                        zorder=6, path_effects=[pe.withStroke(linewidth=2.2, foreground=SURFACE)])
-            taken.append((xs[i], y))
-            break
 
 
 def shared_legend(fig, handles_labels: Sequence[Tuple[object, str]], y: float = 0.0, ncol: Optional[int] = None):
@@ -187,18 +202,66 @@ def shared_legend(fig, handles_labels: Sequence[Tuple[object, str]], y: float = 
 
 
 def key_line(color, lw=LW, ls="-", marker=True):
-    return plt.Line2D([], [], color=color, lw=lw, ls=ls, marker="o" if marker else None, ms=MS, mfc=color, mec=SURFACE, mew=RING)
+    return plt.Line2D([], [], color=color, lw=lw, ls=ls, marker=("o" if marker is True else marker or None), ms=MS, mfc=color, mec=SURFACE, mew=RING)
 
 
 def key_patch(color, alpha=1.0):
     return plt.Rectangle((0, 0), 1, 1, fc=color, ec="none", alpha=alpha)
 
 
+BOUNDS_KEY = "preset bounds: negligible below 0.02, used above 0.05"
+
+
+def bounds_key():
+    return plt.Line2D([], [], color=INK2, lw=1.0, ls=(0, (5, 3.5)))
+
+
+def key_mark(color, mark="o", filled=True, lw=LW):
+    return plt.Line2D([], [], color=color, lw=lw, marker=mark, ms=MS + 1.0, mfc=color if filled else SURFACE, mec=SURFACE if filled else color,
+                      mew=RING if filled else 1.1)
+
+
+def canvas(height: float):
+    """A figure W wide, and a function that places axes on it.
+
+    Layouts are written in inches for a figure 5.5 in wide; another W scales them. Type keeps
+    its size in points, so a wider figure only gains room.
+    """
+    k = W / 5.5
+    fig = plt.figure(figsize=(W, height * k))
+
+    def place(left: float, bottom: float, wide: float, tall: float):
+        fw, fh = fig.get_size_inches()
+        return fig.add_axes([left * k / fw, bottom * k / fh, wide * k / fw, tall * k / fh])
+
+    return fig, place
+
+
+def estimate(ax, at: float, value: float, lo: Optional[float], hi: Optional[float], color: str, mark: str = "o", filled: bool = True,
+             upright: bool = True, zorder: float = 3):
+    """One estimate: its interval as a line and its value as a mark, filled or open."""
+    if lo is not None and hi is not None:
+        ax.plot(*(([at, at], [lo, hi]) if upright else ([lo, hi], [at, at])), color=color, lw=LW, solid_capstyle="butt", zorder=zorder)
+    ax.plot(*(([at], [value]) if upright else ([value], [at])), marker=mark, ms=MS + 1.0, ls="none", zorder=zorder + 1,
+            mfc=color if filled else SURFACE, mec=SURFACE if filled else color, mew=RING if filled else 1.1)
+
+
+def left_legend(fig, handles, labels, left: float, title: Optional[str] = None, ncol: int = 1, note: Optional[str] = None):
+    """A key at the lower left of the figure, starting `left` inches (at W = 5.5) from its edge, with an optional line of small print under it."""
+    inch = (W / 5.5) / fig.get_size_inches()[1]
+    if note:
+        fig.text(left / 5.5, 0.05 * inch, note, ha="left", va="bottom", fontsize=SMALL, color=INK2)
+    leg = fig.legend(handles, labels, loc="lower left", bbox_to_anchor=(left / 5.5, (0.22 if note else 0.05) * inch), ncol=ncol, frameon=False, title=title,
+                     title_fontsize=SMALL, handlelength=1.6, columnspacing=1.6, handletextpad=0.5, borderaxespad=0, borderpad=0)
+    leg._legend_box.align = "left"
+    return leg
+
+
 def save(fig, out: str, name: str, rows: List[Dict], note: Optional[str] = None):
     if note:
-        fig.text(0.5, 0.004, note, ha="center", va="bottom", fontsize=6.5, color=INK2)
-    path = os.path.join(out, name + ".png")
-    fig.savefig(path, dpi=200)
+        fig.text(0.5, 0.004, note, ha="center", va="bottom", fontsize=SMALL, color=INK2)
+    path = os.path.join(out, f"{name}.{FMT}")
+    fig.savefig(path, dpi=300)
     plt.close(fig)
     write_csv(os.path.join(out, name + ".csv"), rows)
     print(f"wrote {path}")
@@ -263,7 +326,7 @@ def table_baseline(runs: Dict, out: str):
                 rows.append(row)
     if not rows:
         return
-    write_csv(os.path.join(out, "table1_baseline.csv"), rows)
+    write_csv(os.path.join(out, "table_baseline.csv"), rows)
     f3 = lambda v: f"{v:.3f}"
     lines = []
     for model in dict.fromkeys(r["model"] for r in rows):
@@ -282,9 +345,14 @@ def table_baseline(runs: Dict, out: str):
                 lines.append(f"| {CONDITION_LABEL.get(r['condition'], r['condition'])} | {f3(r['species_bal_acc'])} | {sp} | {sv} | "
                              f"{f3(r['breed_acc'])} | {br} | {bv} | {f3(r['cos_to_clean'])} |")
             lines.append("")
-    with open(os.path.join(out, "table1_baseline.md"), "w") as fh:
+    with open(os.path.join(out, "table_baseline.md"), "w") as fh:
         fh.write("\n".join(lines))
-    print(f"wrote {os.path.join(out, 'table1_baseline.md')}")
+    print(f"wrote {os.path.join(out, 'table_baseline.md')}")
+
+
+SHORT_CONDITION = {"zero_reg": "zeros", "mean_reg": "their mean", "noise_reg": "noise", "other_reg": "another photo's registers",
+                   "mean_cls": "CLS at its mean (reference)", "other_patch": "another photo's patches (control)"}
+MINUS = "−"
 
 
 def fig_baseline(runs: Dict, out: str):
@@ -294,17 +362,21 @@ def fig_baseline(runs: Dict, out: str):
         return
     conds = ["zero_reg", "mean_reg", "noise_reg", "other_reg", "mean_cls", "other_patch"]
     conds = [c for c in conds if any(c in R["results"][s].get("conditions", {}) for R in runs.values() for s in sets if s in R["results"])]
-    heads = [("species", "cat vs dog, balanced accuracy"), ("breed", "breed, accuracy")]
+    heads = [("species", "cat or dog", "balanced accuracy"), ("breed", "breed", "accuracy")]
     span = 0.06                                                          # the axis shows changes within 6 points
     keys = list(runs)
-    fig, axes = plt.subplots(len(sets), 2, figsize=(7.2, (0.30 + 0.05 * len(keys)) * len(conds) * len(sets) + 0.55 * len(sets) + 0.8),
-                             squeeze=False, sharex=True)
+    tall = len(conds) * (0.15 + 0.055 * len(keys))                       # height of one panel, inches
+    top, gap, bottom, left, right, mid = 0.42, 0.56, 0.98, 1.82, 0.10, 0.16
+    fig, place = canvas(top + len(sets) * tall + (len(sets) - 1) * gap + bottom)
+    wide = (5.5 - left - right - mid) / 2
     rows_csv = []
     for i, setname in enumerate(sets):
-        for j, (head, title) in enumerate(heads):
-            ax = axes[i][j]
+        n = next(R["results"][setname]["n_images"] for R in runs.values() if "conditions" in R["results"].get(setname, {}))
+        for j, (head, title, metric) in enumerate(heads):
+            ax = place(left + j * (wide + mid), bottom + (len(sets) - 1 - i) * (tall + gap), wide, tall)
             ax.axvspan(-0.01, 0.01, color=GRID, alpha=0.8, lw=0, zorder=0)
             ax.axvline(0, color=AXIS, lw=0.6, zorder=1)
+            beyond: Dict[Tuple[int, float], List[Tuple[float, float]]] = {}
             for ci, cond in enumerate(conds):
                 for ki, key in enumerate(keys):
                     r = runs[key]["results"].get(setname, {}).get("conditions", {}).get(cond)
@@ -312,36 +384,40 @@ def fig_baseline(runs: Dict, out: str):
                         continue
                     y = ci + (ki - (len(keys) - 1) / 2) * 0.7 / max(len(keys), 1)
                     d, lo, hi = r[f"{head}_diff"], r[f"{head}_lo90"], r[f"{head}_hi90"]
-                    color = SIZE_COLOR[key[0]] if len(keys) > 1 else BLUE
-                    rows_csv.append({"set": setname, "head": head, "condition": cond, "model": model_label(key), "change": d, "lo90": lo, "hi90": hi,
-                                     "verdict": r[f"{head}_verdict"]})
+                    color = SIZE_COLOR[key[0]]
+                    rows_csv.append({"set": setname, "n_images": n, "head": head, "condition": cond, "model": model_label(key), "change": d,
+                                     "lo90": lo, "hi90": hi, "verdict": r[f"{head}_verdict"]})
                     arrow = dict(arrowstyle="-|>", color=color, lw=LW, mutation_scale=7, shrinkA=0, shrinkB=0)
-                    if abs(d) > span:                                    # the estimate itself is off the scale: say so with the number
+                    if abs(d) > span:                                    # the estimate itself is off the scale: an arrow, and its value beside it
                         edge = -span if d < 0 else span
-                        ax.annotate("", xy=(edge, y), xytext=(edge * 0.82, y), arrowprops=arrow)
-                        ax.annotate(f"{d:+.3f}", xy=(edge * 0.78, y), ha="left" if d < 0 else "right", va="center", fontsize=6.5, color=INK)
+                        ax.annotate("", xy=(edge, y), xytext=(edge * 0.80, y), arrowprops=arrow)
+                        beyond.setdefault((ci, edge), []).append((y, d))
                         continue
                     ax.plot([max(lo, -span), min(hi, span)], [y, y], color=color, lw=LW, zorder=3)
                     for end, edge in ((lo, -span), (hi, span)):          # an interval that runs off the scale ends in an arrowhead
                         if abs(end) > span:
                             ax.annotate("", xy=(edge, y), xytext=(edge * 0.93, y), arrowprops=arrow)
-                    ax.plot([d], [y], "o", ms=MS + 0.6, mfc=color, mec=SURFACE, mew=RING, zorder=4)
+                    ax.plot([d], [y], SIZE_MARK[key[0]], ms=MS + 0.4, mfc=color, mec=SURFACE, mew=RING, zorder=4)
+            for (ci, edge), items in beyond.items():                     # one line of values per condition, in the order of the models
+                ax.annotate(" / ".join(f"{d:+.2f}".replace("-", MINUS) for _, d in items), xy=(edge * 0.76, float(np.mean([y for y, _ in items]))),
+                            ha="left" if edge < 0 else "right", va="center", fontsize=SMALL, color=INK, zorder=6,
+                            path_effects=[pe.withStroke(linewidth=2.2, foreground=SURFACE)])
             ax.set_xlim(-span, span)
             ax.set_xticks([-0.05, 0.0, 0.05])
-            ax.set_xticklabels(["-0.05", "0", "+0.05"])
+            ax.set_xticklabels([MINUS + "0.05", "0", "+0.05"])
             ax.set_ylim(len(conds) - 0.5, -0.5)
             ax.set_yticks(range(len(conds)))
-            ax.set_yticklabels([CONDITION_LABEL[c] for c in conds] if j == 0 else [""] * len(conds))
+            ax.set_yticklabels([SHORT_CONDITION[c] for c in conds] if j == 0 else [""] * len(conds))
             ax.grid(False)
-            titles(ax, SET_LABEL[setname], title)
-            if i == len(sets) - 1:
-                ax.set_xlabel("change from clean, with 90% interval")
-    fig.tight_layout(rect=(0, 0.055, 1, 1))
-    entries = [(key_patch(GRID, 0.8), "preset margin: within 1 point of clean")]
-    if len(keys) > 1:
-        entries = [(key_line(SIZE_COLOR[k[0]]), model_label(k)) for k in keys] + entries
-    shared_legend(fig, entries, y=0.005)
-    save(fig, out, "fig1_baseline", rows_csv)
+            titles(ax, f"{SET_LABEL[setname]}: {title}", f"{metric}, {n:,} images")
+    fig.text((left + wide + mid / 2) / 5.5, 0.64 * (W / 5.5) / fig.get_size_inches()[1], "change in accuracy from clean, with 90% interval",
+             ha="center", va="center", fontsize=8, color=INK2)
+    entries = [(key_mark(SIZE_COLOR[k[0]], SIZE_MARK[k[0]]), f"ViT-{k[0]}/14") for k in keys]
+    names = " / ".join(k[0] for k in keys)
+    entries += [(key_patch(GRID, 0.8), "preset margin: within 1 point of clean"),
+                (plt.Line2D([], [], color=INK2, lw=LW, marker="<", ms=4.5, mfc=INK2, mec=INK2), f"off the scale, with its value ({names})")]
+    shared_legend(fig, entries, y=0.008, ncol=len(keys))
+    save(fig, out, "main_baseline", rows_csv)
 
 
 # --------------------------------------------------------------------------------------
@@ -391,10 +467,7 @@ def fig_stored(runs: Dict, out: str):
     fig.tight_layout(rect=(0, 0.19 / (0.45 * len(runs) + 0.55), 1, 1), w_pad=0.6)
     shared_legend(fig, [(key_patch(GREEN), "follows the animal"), (key_patch(YELLOW), "follows the scene"), (key_patch(AXIS), "neither"),
                         (key_line(INK, lw=LW * 0.85), "constant share of the whole token")], y=0.005)
-    save(fig, out, "fig2_stored", rows_csv)
-
-
-TOKEN_NAMES = {"cls": "CLS", "reg": "registers", "object": "object patches", "background": "background patches"}
+    save(fig, out, "detail_stored", rows_csv)
 
 
 def fig_probes(runs: Dict, out: str):
@@ -414,29 +487,26 @@ def fig_probes(runs: Dict, out: str):
                 hi = [max(r["control_max"] for r in controls if r["site"] == s) for s in sites]
                 ax.fill_between(sites, lo, hi, color=AXIS, alpha=0.5, lw=0, zorder=1)
             reference(ax, R["chance"][task], f"{R['chance'][task]:.2f}")
-            drawn = {}
             for g, rows in P.items():
                 if g == "bg_patches" and "bg_common" in P:               # the background line is the common positions where a run has them
                     continue
                 role = "cls" if g == "cls" else "reg" if g.startswith("reg") else "object" if g == "fg_patches" else "background"
                 thin = role == "reg"
                 line(ax, col(rows, "site"), col(rows, "acc"), GROUP_COLOR[role], None if thin else col(rows, "lo90"), None if thin else col(rows, "hi90"),
-                     lw=LW * (0.7 if thin else 1.0), marker=not thin, alpha=0.85 if thin else 1.0)
-                drawn.setdefault(role, (col(rows, "site"), col(rows, "acc")))
+                     lw=LW * (0.7 if thin else 1.0), marker=None if thin else GROUP_MARK[role], alpha=0.85 if thin else 1.0)
                 for r in rows:
                     rows_csv.append({"model": model_label(key), "label": task, "token": g, **{k: r[k] for k in r}})
             ax.set_ylim(0, 1.03)
             if i == 0:
                 titles(ax, title, f"{sub}, unseen images")
-                direct_labels(ax, drawn, GROUP_COLOR, TOKEN_NAMES)
             if i == len(runs) - 1:
                 ax.set_xlabel("site (depth)")
         axes[i][0].set_ylabel(f"{model_label(key, short=True)}\nprobe accuracy")
     fig.tight_layout(rect=(0, 0.22 / (0.55 * len(runs) + 0.45), 0.965, 1), w_pad=3.2)
     chance_key = plt.Line2D([], [], color=INK2, lw=1.0, ls=(0, (5, 3.5)))
-    shared_legend(fig, [(key_line(BLUE), "CLS"), (key_line(ORANGE, lw=LW * 0.7, marker=False), "each register"), (key_line(GREEN), "object patches"),
-                        (key_line(YELLOW), "background patches"), (key_patch(AXIS, 0.5), "shuffled-label controls"), (chance_key, "chance")], y=0.005)
-    save(fig, out, "fig2_probes", rows_csv)
+    shared_legend(fig, [(key_line(BLUE, marker=GROUP_MARK["cls"]), "CLS"), (key_line(ORANGE, lw=LW * 0.7, marker=False), "each register"),
+                        (key_line(GREEN, marker=GROUP_MARK["object"]), "object patches"), (key_line(YELLOW, marker=GROUP_MARK["background"]), "background patches"), (key_patch(AXIS, 0.5), "shuffled-label controls"), (chance_key, "chance")], y=0.005)
+    save(fig, out, "detail_probes", rows_csv)
 
 
 # --------------------------------------------------------------------------------------
@@ -459,29 +529,25 @@ def fig_used(runs: Dict, out: str):
     for i, (key, R) in enumerate(runs.items()):
         for j, (swap, mode) in enumerate(panels):
             ax = axes[i][j]
-            drawn = {}
             for g, role in series_of(R["used"], swap).items():
                 rows = R["used"][swap][g][mode]
                 sham = role == "reg_sham"
-                line(ax, col(rows, "site"), col(rows, "tf"), GROUP_COLOR[role], col(rows, "lo90"), col(rows, "hi90"), marker=not sham,
+                line(ax, col(rows, "site"), col(rows, "tf"), GROUP_COLOR[role], col(rows, "lo90"), col(rows, "hi90"), marker=GROUP_MARK[role],
                      lw=LW * (0.8 if sham else 1.0), zorder=2 if sham else 3)
-                if not sham:
-                    drawn[role] = (col(rows, "site"), col(rows, "tf"))
                 for r in rows:
                     rows_csv.append({"model": model_label(key), "pair": SWAPS[swap], "mode": mode, "tokens": GROUP_LABEL[role], "site": r["site"],
                                      "tf": r["tf"], "lo90": r["lo90"], "hi90": r["hi90"], "off_axis": r["off"], "verdict": r["verdict"]})
             ax.set_ylim(-0.04, 1.04)
             if i == 0:
                 titles(ax, SWAPS[swap], "swapped once, at this site" if mode == "single" else "held from this site on")
-                direct_labels(ax, drawn, GROUP_COLOR, TOKEN_NAMES)
             if i == len(runs) - 1:
                 ax.set_xlabel("site (depth)")
         axes[i][0].set_ylabel(f"{model_label(key, short=True)}\ntransmitted fraction")
     fig.tight_layout(rect=(0, legend_room(len(runs)) - 0.02, 1, 1))
     roles = ["cls", "reg", "object", "background", "reg_sham"]
     present = [r for r in roles if any(r in series_of(R["used"], s).values() for R in runs.values() for s in SWAPS)]
-    shared_legend(fig, [(key_line(GROUP_COLOR[r], marker=r != "reg_sham"), GROUP_LABEL[r]) for r in present], y=0.045 / (0.55 * len(runs) + 0.45), ncol=3)
-    save(fig, out, "fig3_used", rows_csv,
+    shared_legend(fig, [(key_line(GROUP_COLOR[r], marker=GROUP_MARK[r]), GROUP_LABEL[r]) for r in present], y=0.045 / (0.55 * len(runs) + 0.45), ncol=3)
+    save(fig, out, "detail_used", rows_csv,
          note="When the animal differs, the background patches show identical pixels in both images. When the scene differs, the object patches do.")
 
 
@@ -492,7 +558,7 @@ def fig_registers(runs: Dict, out: str):
     # Two zoomed panels on one scale, a gap that holds the names of the two preset bounds, then two more panels.
     fig = plt.figure(figsize=(7.6, 1.75 * len(runs) + 1.0))
     gs = fig.add_gridspec(len(runs), 6, width_ratios=[1, 1, 0.62, 1, 0.14, 1], wspace=0.2, hspace=0.5,
-                          left=0.095, right=0.985, top=1 - 0.42 / (1.75 * len(runs) + 1.0), bottom=legend_room(len(runs)) + 0.055)
+                          left=0.095, right=0.985, top=1 - 0.42 / (1.75 * len(runs) + 1.0), bottom=legend_room(len(runs)) + 0.075)
     rows_csv = []
     kind = {"swap_object": GREEN, "swap_scene": YELLOW}
     for i, (key, R) in enumerate(runs.items()):
@@ -513,8 +579,8 @@ def fig_registers(runs: Dict, out: str):
         a0.set_ylim(-0.02, max(0.08, top * 1.12))
         plt.setp(ax_zoom[1].get_yticklabels(), visible=False)
         for ax in ax_zoom:
-            reference(ax, 0.05, "used:\nbeyond 0.05" if ax is ax_zoom[1] else None)
-            reference(ax, 0.02, "negligible:\nwithin 0.02" if ax is ax_zoom[1] else None)
+            reference(ax, 0.05, "0.05" if ax is ax_zoom[1] else None)
+            reference(ax, 0.02, "0.02" if ax is ax_zoom[1] else None)
         ax_diff.axhline(0, color=AXIS, lw=0.6, zorder=1)
         for swap in SWAPS:
             reg = R["used"][swap]["reg"]["clamp"]
@@ -538,15 +604,15 @@ def fig_registers(runs: Dict, out: str):
                 rows_csv.append({"model": model_label(key), "pair": SWAPS[swap], "series": "final registers (control)", "site": r["site"], "tf": r["tf_final_registers"]})
         ax_ctrl.set_ylim(-0.04, 1.04)
         if i == 0:
-            titles(ax_diff, "registers minus sham", "the donor's own content")
+            titles(ax_diff, "registers minus sham", "donor-specific lower bound")
             titles(ax_ctrl, "control", "final registers moved")
         if i == len(runs) - 1:
             for ax in ax_zoom + [ax_diff, ax_ctrl]:
                 ax.set_xlabel("site (depth)")
         a0.set_ylabel(f"{model_label(key, short=True)}\ntransmitted fraction")
     shared_legend(fig, [(key_line(ORANGE), "registers from the donor"), (key_line(INK2, lw=LW * 0.8, marker=False), "registers of an unrelated image (sham)"),
-                        (key_line(GREEN), "animal differs"), (key_line(YELLOW), "scene differs")], y=0.005, ncol=4)
-    save(fig, out, "fig4_registers", rows_csv)
+                        (key_line(GREEN), "animal differs"), (key_line(YELLOW), "scene differs"), (bounds_key(), BOUNDS_KEY)], y=0.005, ncol=3)
+    save(fig, out, "detail_registers", rows_csv)
 
 
 def fig_lazy(runs: Dict, out: str):
@@ -555,10 +621,10 @@ def fig_lazy(runs: Dict, out: str):
         return
     panels = [("swap_object", "pix_same", "background patches with identical pixels"),
               ("swap_scene", "pix_same", "object patches with identical pixels")]
-    width = 2.15 * len(sizes) + 1.75
+    width = 2.15 * len(sizes) + 1.1
     fig, axes = plt.subplots(len(panels), len(sizes), figsize=(width, 1.8 * len(panels) + 1.05), squeeze=False)
     rows_csv = []
-    variant = {True: (ORANGE, "model with registers"), False: (BLUE, "model without registers")}
+    variant = {True: (ORANGE, "model with registers", "o"), False: (BLUE, "model without registers", "s")}
     for i, (swap, g, what) in enumerate(panels):
         top = 0.0
         for j, size in enumerate(sizes):
@@ -568,24 +634,25 @@ def fig_lazy(runs: Dict, out: str):
                 if R is None:
                     continue
                 rows = R["used"][swap][g]["clamp"]
-                line(ax, col(rows, "site"), col(rows, "tf"), variant[reg][0], col(rows, "lo90"), col(rows, "hi90"))
+                line(ax, col(rows, "site"), col(rows, "tf"), variant[reg][0], col(rows, "lo90"), col(rows, "hi90"), marker=variant[reg][2])
                 top = max(top, max(col(rows, "hi90")))
                 for r in rows:
                     rows_csv.append({"model": model_label((size, reg)), "pair": SWAPS[swap], "tokens": what, "mode": "clamp", "site": r["site"],
                                      "tf": r["tf"], "lo90": r["lo90"], "hi90": r["hi90"], "verdict": r["verdict"]})
             titles(ax, f"ViT-{size}/14: {SWAPS[swap]}", what)
+            ax.xaxis.set_major_locator(mticker.MaxNLocator(nbins=5, integer=True))    # sites are whole numbers
             if i == len(panels) - 1:
                 ax.set_xlabel("site (depth): held from here on")
         for j in range(len(sizes)):
             last = j == len(sizes) - 1
             axes[i][j].set_ylim(-0.02, max(0.08, top * 1.15))
-            reference(axes[i][j], 0.05, "used:\nbeyond 0.05" if last else None)
-            reference(axes[i][j], 0.02, "negligible:\nwithin 0.02" if last else None)
+            reference(axes[i][j], 0.05, "0.05" if last else None)
+            reference(axes[i][j], 0.02, "0.02" if last else None)
         axes[i][0].set_ylabel("transmitted fraction")
-    fig.tight_layout(rect=(0, 0.1, 1 - 0.85 / width, 1), h_pad=1.6)
+    fig.tight_layout(rect=(0, 0.1, 1 - 0.32 / width, 1), h_pad=1.6)
     present = [reg for reg in (True, False) if any((size, reg) in runs for size in sizes)]
-    shared_legend(fig, [(key_line(variant[reg][0]), variant[reg][1]) for reg in present], y=0.005)
-    save(fig, out, "fig5_lazy", rows_csv)
+    shared_legend(fig, [(key_line(variant[reg][0], marker=variant[reg][2]), variant[reg][1]) for reg in present] + [(bounds_key(), BOUNDS_KEY)], y=0.005)
+    save(fig, out, "detail_lazy", rows_csv)
 
 
 def fig_heads(runs: Dict, out: str):
@@ -605,7 +672,7 @@ def fig_heads(runs: Dict, out: str):
                 if not has(rows, field):
                     continue
                 sham = role == "reg_sham"
-                line(ax, col(rows, "site"), col(rows, field), GROUP_COLOR[role], col(rows, field + "_lo90"), col(rows, field + "_hi90"), marker=not sham,
+                line(ax, col(rows, "site"), col(rows, field), GROUP_COLOR[role], col(rows, field + "_lo90"), col(rows, field + "_hi90"), marker=GROUP_MARK[role],
                      lw=LW * (0.8 if sham else 1.0), zorder=2 if sham else 3)
                 if not sham:
                     drawn[role] = (col(rows, "site"), col(rows, field))
@@ -613,20 +680,18 @@ def fig_heads(runs: Dict, out: str):
                     rows_csv.append({"model": model_label(key), "pair": SWAPS[swap], "read_out": sub.split(": ")[1], "tokens": GROUP_LABEL[role], "site": r["site"],
                                      "tf": r[field], "lo90": r[field + "_lo90"], "hi90": r[field + "_hi90"]})
             if not drawn:
-                ax.text(0.5, 0.5, "no such head in this run", transform=ax.transAxes, ha="center", va="center", color=INK2, fontsize=7)
+                ax.text(0.5, 0.5, "no such head in this run", transform=ax.transAxes, ha="center", va="center", color=INK2, fontsize=SMALL)
             ax.set_ylim(-0.1, 1.15)
             if i == 0:
                 titles(ax, title, sub)
-                if drawn:
-                    direct_labels(ax, drawn, GROUP_COLOR, TOKEN_NAMES)
             if i == len(runs) - 1:
                 ax.set_xlabel("site (depth): held from here on")
         axes[i][0].set_ylabel(f"{model_label(key, short=True)}\ntransmitted fraction\nof the logits")
     fig.tight_layout(rect=(0, legend_room(len(runs)), 1, 1))
     roles = ["cls", "reg", "object", "background", "reg_sham"]
     present = [r for r in roles if any(r in series_of(R["used"], s).values() for R in runs.values() for s in SWAPS)]
-    shared_legend(fig, [(key_line(GROUP_COLOR[r], marker=r != "reg_sham"), GROUP_LABEL[r]) for r in present], y=0.005, ncol=3)
-    save(fig, out, "fig6_heads", rows_csv)
+    shared_legend(fig, [(key_line(GROUP_COLOR[r], marker=GROUP_MARK[r]), GROUP_LABEL[r]) for r in present], y=0.005, ncol=3)
+    save(fig, out, "detail_heads", rows_csv)
 
 
 def table_used(runs: Dict, out: str):
@@ -665,31 +730,371 @@ def table_used(runs: Dict, out: str):
     print(f"wrote {os.path.join(out, 'table_used.md')}")
 
 
+# --------------------------------------------------------------------------------------
+# Figures for the main text
+# --------------------------------------------------------------------------------------
+def fig_main_registers(runs: Dict, controls: Dict, out: str):
+    """What the registers pass on when they are held, from the first site on, at another image's values."""
+    runs = {k: R for k, R in runs.items() if k[1] and all(g in R["used"][s] for s in SWAPS for g in ("reg", "reg_sham"))}
+    if not runs:
+        return
+    keys = list(runs)
+    third = {k: controls[(k[0], STANDARD_BOX)]["used_extras"] for k in keys
+             if "reg_matched" in controls.get((k[0], STANDARD_BOX), {}).get("used_extras", {}).get("swap_scene", {})}
+    series = [("reg", "the paired image", ORANGE, "o", True), ("reg_sham", "an unrelated image (sham)", INK2, "D", False)]
+    if third:
+        series.append(("reg_matched", "a third image that has the paired image's scene (right) or animal (left)", ORANGE, "s", False))
+    step = 0.24 if len(series) == 2 else 0.22
+    offsets = [(i - (len(series) - 1) / 2) * step for i in range(len(series))]
+    bottom, top, left, right, mid, tall = 0.96 + 0.15 * (len(series) - 2), 0.30, 0.58, 1.25, 0.14, 1.5
+    fig, place = canvas(bottom + tall + top)
+    wide = (5.5 - left - right - mid) / 2
+    axes = [place(left + j * (wide + mid), bottom, wide, tall) for j in range(2)]
+    rows_csv, ceiling, ranges = [], 0.06, []
+    for ax, swap in zip(axes, SWAPS):
+        shown = []
+        for xi, key in enumerate(keys):
+            for (g, name, color, mark, filled), dx in zip(series, offsets):
+                r = third.get(key, {}).get(swap, {}).get(g) if g == "reg_matched" else runs[key]["used"][swap][g]["clamp"][0]
+                if r is None:
+                    continue
+                estimate(ax, xi + dx, r["tf"], r["lo90"], r["hi90"], color, mark, filled)
+                ceiling = max(ceiling, r["hi90"])
+                rows_csv.append({"model": model_label(key), "pairs": runs[key]["args"]["pairs"], "pair": SWAPS[swap], "registers_held_at": name,
+                                 "held_from_site": r["site"], "tf": r["tf"], "lo90": r["lo90"], "hi90": r["hi90"], "verdict": r.get("verdict", "")})
+                if g == "reg":
+                    shown.append((xi + dx, r))
+        if all(r["tf"] < 0.02 for _, r in shown):                        # too close to zero to carry numbers: one line gives their range
+            ranges.append((ax, min(r["tf"] for _, r in shown), max(r["tf"] for _, r in shown)))
+        else:
+            for x, r in shown:
+                ax.annotate(f"{r['tf']:.2f}", xy=(x, r["hi90"]), xytext=(2, 2), textcoords="offset points", ha="right", va="bottom",
+                            fontsize=SMALL, color=INK)
+        ax.set_xlim(-0.75, len(keys) - 0.45)
+        ax.set_xticks(range(len(keys)))
+        ax.set_xticklabels([f"ViT-{k[0]}/14\nn = {runs[k]['args']['pairs']:,}" for k in keys])
+        ax.tick_params(axis="x", length=0)
+        ax.set_title(f"pairs that differ in the {'animal' if swap == 'swap_object' else 'scene'}")
+    for ax in axes:
+        ax.set_ylim(-0.012, ceiling * 1.1)
+        reference(ax, 0.05, "used: above 0.05" if ax is axes[-1] else None)
+        reference(ax, 0.02, "negligible: below 0.02" if ax is axes[-1] else None)
+    for ax, lo, hi in ranges:
+        ax.annotate(f"paired image:\n{lo:.3f} to {hi:.3f}", xy=(0.5, 0.52), xycoords="axes fraction", ha="center", va="center", fontsize=SMALL, color=INK)
+    axes[1].tick_params(labelleft=False)
+    axes[0].set_ylabel("transmitted fraction")
+    left_legend(fig, [key_mark(c, m, f) for _, _, c, m, f in series], [n for _, n, _, _, _ in series], left, ncol=2 if len(series) == 2 else 1,
+                title="The registers are held, from the first site on, at the values of", note="n: pairs of images. Lines: 90% intervals.")
+    save(fig, out, "main_registers", rows_csv)
+
+
+def fig_main_two_kinds(pilot: Dict, probes: Dict, out: str):
+    """Each register on three counts: how constant it is, what scene it passes on, what breed can be read from it."""
+    keys = [k for k in pilot if k[1] and k in probes and "stored" in pilot[k] and "reg0" in pilot[k].get("used_extras", {}).get("swap_scene", {})]
+    if not keys:
+        return
+    rows, y = [], 0.0
+    for key in keys:
+        R, P = pilot[key], probes[key]
+        for g in sorted((g for g in R["stored"] if g[:3] == "reg" and g[3:].isdigit()), key=lambda g: int(g[3:])):
+            if g not in R["used_extras"]["swap_scene"] or g not in P["probes"]["breed"]:
+                continue
+            t, p = R["used_extras"]["swap_scene"][g], P["probes"]["breed"][g][-2]
+            rows.append({"model": model_label(key), "size": key[0], "register": int(g[3:]), "y": y,
+                         "constant_share_last_site": R["stored"][g][-1]["const_frac"],
+                         "scene_tf_alone": t["tf"], "scene_tf_lo90": t["lo90"], "scene_tf_hi90": t["hi90"],
+                         "breed_probe_before_last": p["acc"], "breed_probe_lo90": p["lo90"], "breed_probe_hi90": p["hi90"], "breed_probe_site": p["site"],
+                         "breed_chance": P["chance"]["breed"]})
+            y += 1
+        y += 0.8
+    span = rows[-1]["y"]
+    top, bottom, left, right, mid, tall = 0.58, 0.86, 1.08, 0.14, 0.22, 0.175 * (span + 1.4)
+    fig, place = canvas(top + tall + bottom)
+    wide = (5.5 - left - right - 2 * mid) / 3
+    specs = [("constant_share_last_site", None, "constant share", "at the last site", "share of the register", 1.0),
+             ("scene_tf_alone", ("scene_tf_lo90", "scene_tf_hi90"), "scene passed on", "register swapped alone", "transmitted fraction", None),
+             ("breed_probe_before_last", ("breed_probe_lo90", "breed_probe_hi90"), "breed read from it", "one site before the last", "probe accuracy", 1.0)]
+    for j, (field, iv, main_title, sub, xlabel, xmax) in enumerate(specs):
+        ax = place(left + j * (wide + mid), bottom, wide, tall)
+        for r in rows:
+            color, mark = (INK, "s") if r["constant_share_last_site"] > NEARLY_CONSTANT else (ORANGE, "o")
+            if iv is None:                                               # a single number: a thin stem from zero
+                ax.plot([0, r[field]], [r["y"], r["y"]], color=AXIS, lw=0.9, zorder=2)
+            estimate(ax, r["y"], r[field], r[iv[0]] if iv else None, r[iv[1]] if iv else None, color, mark, upright=False)
+        reach = xmax or 1.1 * max(r[iv[1]] for r in rows)
+        ax.set_xlim(-0.04 * reach, reach * (1.05 if xmax else 1.0))
+        ax.set_ylim(span + 0.7, -0.7)
+        ax.set_yticks([r["y"] for r in rows])
+        ax.set_yticklabels([f"register {r['register']}" for r in rows] if j == 0 else [""] * len(rows))
+        ax.tick_params(axis="y", length=0)
+        ax.grid(False, axis="y")
+        ax.grid(True, axis="x")
+        if xmax:
+            ax.set_xticks([0, 0.5, 1.0])
+            ax.set_xticklabels(["0", "0.5", "1"])
+        ax.set_xlabel(xlabel)
+        titles(ax, main_title, sub)
+        if field == "breed_probe_before_last":
+            ax.axvline(rows[0]["breed_chance"], color=INK2, lw=1.0, ls=(0, (1, 2)), zorder=1.5)
+        if j == 0:
+            for size in dict.fromkeys(r["size"] for r in rows):
+                ax.annotate(f"ViT-{size}", xy=(0, float(np.mean([r["y"] for r in rows if r["size"] == size]))), xycoords=("axes fraction", "data"),
+                            xytext=(-50, 0), textcoords="offset points", ha="right", va="center", fontsize=8, color=INK, annotation_clip=False)
+    left_legend(fig, [key_mark(INK, "s", lw=0), key_mark(ORANGE, "o", lw=0), plt.Line2D([], [], color=INK2, lw=LW),
+                      plt.Line2D([], [], color=INK2, lw=1.0, ls=(0, (1, 2)))],
+                [f"nearly constant register (constant share above {NEARLY_CONSTANT:.2f})", "register that varies with the image", "90% interval",
+                 "chance"], left, ncol=2)
+    save(fig, out, "main_two_kinds", [{k: v for k, v in r.items() if k != "y"} for r in rows])
+
+
+DEPTH_ROWS = [("share of CLS attention on registers", "share of the attention of CLS that goes to the registers", "bar"),
+              ("norm of its image-specific part", "norm of the image-specific part of what CLS reads from the registers (log scale)", "line"),
+              ("scene transfer owed to reads in these blocks", "scene transfer that the output owes to this read (transmitted fraction)", "bar")]
+RHO = "Spearman rho with the scene transfer owed to the step"
+
+
+def fig_main_depth(analysis: Optional[str], out: str):
+    """By block: how much CLS attends to the registers, how large the image-specific part of what it reads is, and what the output owes to the read."""
+    table = read_table(analysis, "reads_by_depth") if analysis else []
+    if not table:
+        return
+    rho = {(r["size"], r["quantity"]): float(r[RHO]) for r in read_table(analysis, "reads_by_depth_rank_correlations")}
+    sizes = [s for s in SIZE_ORDER if any(r["size"] == s for r in table)]
+    data = {}
+    for s in sizes:
+        sub = [r for r in table if r["size"] == s]
+        spans = [[float(v) for v in str(r["blocks"]).split("-")] for r in sub]
+        data[s] = (np.array([np.mean(b) for b in spans]), np.array([0.8 * len(b) for b in spans]), sub, max(len(b) for b in spans))
+    shared = {name: np.array([float(r[name]) for s in sizes for r in data[s][2]]) for name, _, _ in DEPTH_ROWS}
+    top, bottom, left, right, mid, vgap, tall = 0.66, 0.66, 0.46, 0.08, 0.40, 0.34, 0.78
+    fig, place = canvas(top + 3 * tall + 2 * vgap + bottom)
+    wide = (5.5 - left - right - (len(sizes) - 1) * mid) / len(sizes)
+    rows_csv = []
+    for j, s in enumerate(sizes):
+        xs, widths, sub, per_step = data[s]
+        for i, (name, header, kind) in enumerate(DEPTH_ROWS):
+            ax = place(left + j * (wide + mid), bottom + (2 - i) * (tall + vgap), wide, tall)
+            ys = np.array([float(r[name]) for r in sub])
+            if kind == "bar":
+                ax.bar(xs, ys, widths, color=ORANGE, ec=SURFACE, lw=0.4, zorder=2)
+            else:
+                ax.plot(xs, ys, color=ORANGE, lw=LW, marker="o", ms=MS - 0.6, mfc=ORANGE, mec=SURFACE, mew=RING, zorder=3)
+                ax.set_yscale("log")
+                ax.yaxis.set_major_locator(mticker.FixedLocator([0.01, 0.1, 1, 10, 100]))
+                ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}"))
+                ax.yaxis.set_minor_locator(mticker.NullLocator())
+            if i == 0:                                                   # the same scale in every column, with room for the note
+                ax.set_ylim(0, shared[name].max() * 1.4)
+            elif i == 1:
+                ax.set_ylim(shared[name].min() / 1.6, shared[name].max() * 2.2)
+            else:                                                        # each column its own scale, and its own tick labels
+                ax.set_ylim(min(0.0, ys.min()) - 0.04 * ys.max(), ys.max() * 1.12)
+            ax.set_xlim(xs[0] - widths[0] / 2 - 0.6, xs[-1] + widths[-1] / 2 + 0.6)
+            ax.set_xticks([0, 5, 10] if xs[-1] < 13 else [0, 10, 20])
+            ax.tick_params(labelbottom=i == 2, labelleft=(j == 0 or i == 2))
+            if j == 0:                                                   # one header over the whole row
+                ax.annotate(header, xy=(0, 1), xycoords="axes fraction", xytext=(0, 5), textcoords="offset points", ha="left", va="bottom", fontsize=8,
+                            color=INK, annotation_clip=False)
+            if i == 0:
+                step = "one block per step" if per_step == 1 else f"{per_step} blocks per step"
+                ax.annotate(f"ViT-{s}/14", xy=(0.5, 1), xycoords="axes fraction", xytext=(0, 32), textcoords="offset points", ha="center", va="bottom",
+                            fontsize=8, color=INK, annotation_clip=False)
+                ax.annotate(step, xy=(0.5, 1), xycoords="axes fraction", xytext=(0, 22), textcoords="offset points", ha="center", va="bottom",
+                            fontsize=SMALL, color=INK2, annotation_clip=False)
+            if i == 2:
+                ax.set_xlabel("block")
+            if i < 2 and (s, name) in rho:
+                ax.annotate(f"ρ = {rho[(s, name)]:+.2f}".replace("-", MINUS), xy=(0.05 if i == 1 else 0.96, 0.94), xycoords="axes fraction",
+                            ha="left" if i == 1 else "right", va="top", fontsize=SMALL, color=INK)
+        for r in sub:
+            rows_csv.append({"model": f"ViT-{s}/14", "blocks": r["blocks"], **{name: float(r[name]) for name, _, _ in DEPTH_ROWS}})
+    fig.text(left / 5.5, 0.10 * (W / 5.5) / fig.get_size_inches()[1], "ρ: rank correlation across the steps with the bottom row", ha="left", va="bottom",
+             fontsize=SMALL, color=INK2)
+    save(fig, out, "main_depth", rows_csv)
+
+
+def fig_main_patches(pilot: Dict, probes: Dict, out: str):
+    """Patches whose pixels are the same in both images of a pair: what is stored in them, and what they pass on."""
+    sizes = [s for s in SIZE_ORDER if all((s, reg) in pilot and "pix_same" in pilot[(s, reg)]["used"]["swap_object"] for reg in (True, False))]
+    if not sizes:
+        return
+    variant = {True: (ORANGE, "o", "model with registers"), False: (BLUE, "s", "model without registers")}
+    specs = [("probe", "stored: breed read from\nbackground patches", "probe accuracy, last site"),
+             ("swap_object", "used: animal passed on\nby background patches", "transmitted fraction"),
+             ("swap_scene", "used: scene passed on\nby object patches", "transmitted fraction")]
+
+    def value(kind, key):
+        if kind == "probe":
+            P = probes.get(key, {}).get("probes", {}).get("breed", {})
+            rows = P.get("bg_common") or P.get("bg_patches")
+            return None if not rows else (rows[-1]["acc"], rows[-1]["lo90"], rows[-1]["hi90"], rows[-1]["site"])
+        r = pilot[key]["used"][kind]["pix_same"]["clamp"][0]
+        return r["tf"], r["lo90"], r["hi90"], r["site"]
+
+    top, bottom, left, right, mid, tall = 0.52, 0.86, 0.68, 0.14, 0.22, 0.34 * len(sizes) + 0.1
+    fig, place = canvas(top + tall + bottom)
+    wide = (5.5 - left - right - 2 * mid) / 3
+    axes, rows_csv, reach = [], [], {}
+    for j, (kind, title, xlabel) in enumerate(specs):
+        ax = place(left + j * (wide + mid), bottom, wide, tall)
+        axes.append(ax)
+        for yi, s in enumerate(sizes):
+            for reg, dy in ((True, -0.17), (False, 0.17)):
+                got = value(kind, (s, reg))
+                if got is None:
+                    continue
+                v, lo, hi, site = got
+                estimate(ax, yi + dy, v, lo, hi, variant[reg][0], variant[reg][1], upright=False)
+                reach[j] = max(reach.get(j, 0.0), hi)
+                rows_csv.append({"model": model_label((s, reg)), "panel": title.replace("\n", " "), "site": site, "value": v, "lo90": lo, "hi90": hi})
+        ax.set_ylim(len(sizes) - 0.5, -0.5)
+        ax.set_yticks(range(len(sizes)))
+        ax.set_yticklabels([f"ViT-{s}/14" for s in sizes] if j == 0 else [""] * len(sizes))
+        ax.tick_params(axis="y", length=0, labelsize=8)
+        ax.grid(False, axis="y")
+        ax.grid(True, axis="x")
+        ax.set_title(title)
+        ax.set_xlabel(xlabel)
+    handles = [key_mark(variant[reg][0], variant[reg][1]) for reg in (True, False)] + [bounds_key()]
+    labels = [variant[reg][2] for reg in (True, False)] + [BOUNDS_KEY]
+    if 0 in reach:
+        chance = next(probes[k]["chance"]["breed"] for k in probes if "breed" in probes[k].get("chance", {}))
+        axes[0].set_xlim(-0.03 * reach[0], reach[0] * 1.08)
+        axes[0].axvline(chance, color=INK2, lw=1.0, ls=(0, (1, 2)), zorder=1.5)
+        handles.append(plt.Line2D([], [], color=INK2, lw=1.0, ls=(0, (1, 2))))
+        labels.append("chance")
+    far = 1.08 * max(reach.get(1, 0.05), reach.get(2, 0.05))
+    for ax in axes[1:]:                                                  # the same quantity on the same scale
+        ax.set_xlim(-0.03 * far, far)
+        for bound in (0.02, 0.05):
+            ax.axvline(bound, color=INK2, lw=1.0, ls=(0, (5, 3.5)), zorder=1.5)
+    left_legend(fig, handles, labels, left, ncol=2)
+    save(fig, out, "main_patches", rows_csv)
+
+
+EDITS = {"zero": ("removed", INK, "o", "-"), "renorm": ("removed, attention renormalized", INK2, "^", (0, (4, 2))),
+         "mean": ("replaced by its mean", BLUE, "s", "-"), "donor": ("replaced by the paired image's", ORANGE, "D", "-")}
+
+
+def fig_main_remove_replace(runs: Dict, out: str):
+    """Breed accuracy when the part of CLS's attention update that comes from the registers is removed or replaced."""
+    runs = {k: R for k, R in runs.items() if "rows" in R.get("results", {}).get("swap_object", {})}
+    if not runs:
+        return
+    keys = list(runs)
+    top, bottom, left, right, mid, tall = 0.46, 1.16, 0.58, 0.10, 0.16, 1.35
+    fig, place = canvas(top + tall + bottom)
+    wide = (5.5 - left - right - (len(keys) - 1) * mid) / len(keys)
+    rows_csv = []
+    for j, key in enumerate(keys):
+        R = runs[key]
+        res, depth = R["results"]["swap_object"], R["model"]["blocks"]
+        ax = place(left + j * (wide + mid), bottom, wide, tall)
+        steps = sorted({r["blocks"] for r in res["rows"]})
+        ax.axhline(res["clean"]["breed_acc"], color=INK2, lw=1.0, ls=(0, (5, 3.5)), zorder=1.5)
+        for op, (name, color, mark, ls) in EDITS.items():
+            pts = sorted((r for r in res["rows"] if r["operation"] == op), key=lambda r: r["blocks"])
+            if not pts:
+                continue
+            ax.plot([steps.index(r["blocks"]) for r in pts], [r["breed_acc"] for r in pts], color=color, lw=LW, ls=ls, marker=mark, ms=MS + 0.6,
+                    mfc=color, mec=SURFACE, mew=RING, zorder=3 if op in ("zero", "renorm") else 4)
+            rows_csv += [{"model": model_label(key), "images": R["args"]["pairs"], "edit": name, "last_blocks_edited": r["blocks"], "breed_acc": r["breed_acc"],
+                          "clean_breed_acc": res["clean"]["breed_acc"]} for r in pts]
+        ax.set_ylim(-0.04, 1.04)
+        ax.set_xlim(-0.4, len(steps) - 0.6)
+        ax.set_xticks(range(len(steps)))
+        ax.set_xticklabels([f"all {b}" if b == depth else f"last {b}" for b in steps])
+        ax.tick_params(labelleft=j == 0)
+        titles(ax, f"ViT-{key[0]}/14", f"{R['args']['pairs']:,} images")
+        if j == 0:
+            ax.set_ylabel("breed accuracy")
+    fig.text((left + (5.5 - left - right) / 2) / 5.5, (bottom - 0.34) * (W / 5.5) / fig.get_size_inches()[1], "blocks in which the edit is made",
+             ha="center", va="center", fontsize=8, color=INK2)
+    left_legend(fig, [key_line(c, ls=ls, marker=m) for _, c, m, ls in EDITS.values()] + [bounds_key()], [n for n, _, _, _ in EDITS.values()] + ["unedited model"],
+                left, ncol=2, title="The part of CLS's attention update that comes from the registers is")
+    save(fig, out, "main_remove_replace", rows_csv)
+
+
+def fig_main_controls(controls: Dict, out: str):
+    """The register result at several sizes of the animal."""
+    boxes = sorted({box for _, box in controls})
+    sizes = [s for s in SIZE_ORDER if any(k[0] == s for k in controls)]
+    if len(boxes) < 2:
+        return
+    top, bottom, left, right, mid, tall = 0.30, 1.12, 0.58, 1.25, 0.14, 1.4
+    fig, place = canvas(top + tall + bottom)
+    wide = (5.5 - left - right - mid) / 2
+    axes = [place(left + j * (wide + mid), bottom, wide, tall) for j in range(2)]
+    rows_csv, ceiling = [], 0.06
+    gap = min(np.diff(boxes))
+    for ax, swap in zip(axes, SWAPS):
+        for si, s in enumerate(sizes):
+            pts = [(box + (si - (len(sizes) - 1) / 2) * 0.09 * gap, controls[(s, box)]) for box in boxes if "reg" in controls.get((s, box), {}).get("used", {}).get(swap, {})]
+            rows = [R["used"][swap]["reg"]["clamp"][0] for _, R in pts]
+            ax.plot([x for x, _ in pts], [r["tf"] for r in rows], color=SIZE_COLOR[s], lw=LW * 0.8, zorder=2)
+            for (x, R), r in zip(pts, rows):
+                estimate(ax, x, r["tf"], r["lo90"], r["hi90"], SIZE_COLOR[s], SIZE_MARK[s])
+                ceiling = max(ceiling, r["hi90"])
+                rows_csv.append({"model": f"ViT-{s}/14 with registers", "box": round(float(R["args"].get("box_frac", STANDARD_BOX)), 2), "pairs": R["args"]["pairs"],
+                                 "pair": SWAPS[swap], "tf": r["tf"], "lo90": r["lo90"], "hi90": r["hi90"], "verdict": r.get("verdict", "")})
+        ax.set_xticks(boxes)
+        ax.set_xticklabels([f"{b:.2f}" for b in boxes])
+        ax.set_xlim(boxes[0] - 0.4 * gap, boxes[-1] + 0.4 * gap)
+        ax.set_title(f"pairs that differ in the {'animal' if swap == 'swap_object' else 'scene'}")
+    for ax in axes:
+        ax.set_ylim(-0.012, ceiling * 1.1)
+        reference(ax, 0.05, "used: above 0.05" if ax is axes[-1] else None)
+        reference(ax, 0.02, "negligible: below 0.02" if ax is axes[-1] else None)
+    axes[1].tick_params(labelleft=False)
+    axes[0].set_ylabel("transmitted fraction")
+    fig.text((left + wide + mid / 2) / 5.5, (bottom - 0.40) * (W / 5.5) / fig.get_size_inches()[1], "side of the animal's box, as a share of the image side",
+             ha="center", va="center", fontsize=8, color=INK2)
+    count = {s: next(R["args"]["pairs"] for k, R in controls.items() if k[0] == s) for s in sizes}
+    left_legend(fig, [key_mark(SIZE_COLOR[s], SIZE_MARK[s]) for s in sizes], [f"ViT-{s}/14, n = {count[s]:,}" for s in sizes], left, ncol=len(sizes),
+                title="Registers held, from the first site on, at the paired image's values", note="n: pairs of images. Lines: 90% intervals.")
+    save(fig, out, "main_controls", rows_csv)
+
+
 def main():
+    global W, FMT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("runs", nargs="+", help="run folders, or folders that contain run folders")
     ap.add_argument("--skip", nargs="*", default=[], help="leave out folders whose path contains one of these words")
     ap.add_argument("--out", default="figures")
+    ap.add_argument("--analysis", default=None, help="folder with the tables of interpret.py (default: analysis inside a given folder, then analysis_out)")
+    ap.add_argument("--width", type=float, default=W, help="width of the main-text figures in inches (default 5.5)")
+    ap.add_argument("--format", default=FMT, choices=("png", "pdf", "svg"), help="file format of the figures (default png)")
     args = ap.parse_args()
+    W, FMT = args.width, args.format
     os.makedirs(args.out, exist_ok=True)
     runs = find_runs(args.runs, args.skip)
     for kind, found in runs.items():
-        print(f"{kind}: " + (", ".join(f"{model_label(k)} ({R['_folder']})" for k, R in found.items()) or "none"))
+        names = [(f"ViT-{k[0]}/14 at box {k[1]:.2f}" if kind == "control" else model_label(k)) + f" ({R['_folder']})" for k, R in found.items()]
+        print(f"{kind}: " + (", ".join(names) or "none"))
+    analysis = find_analysis(args.runs, args.analysis)
+    print("analysis tables: " + (analysis or "none found, so main_depth is skipped (interpret.py writes them)"))
     # A pilot run that was cut off keeps the parts it finished; each figure takes the runs that hold what it needs.
     stored = {k: R for k, R in runs["pilot"].items() if "stored" in R}
     swept = {k: R for k, R in runs["pilot"].items() if all(s in R.get("used", {}) for s in SWAPS)}
     for k, R in runs["pilot"].items():
         if R.get("finished", "all") != "all":
             print(f"note: the pilot run for {model_label(k)} is incomplete (finished: {R['finished']})")
+    controls = {k: R for k, R in runs["control"].items() if all(s in R.get("used", {}) for s in SWAPS)}
     table_baseline(runs["baseline"], args.out)
+    table_used(swept, args.out)
     fig_baseline(runs["baseline"], args.out)
+    fig_main_registers(swept, controls, args.out)
+    fig_main_two_kinds(swept, runs["probes"], args.out)
+    fig_main_depth(analysis, args.out)
+    fig_main_patches(swept, runs["probes"], args.out)
+    fig_main_remove_replace(runs["mechanism"], args.out)
+    fig_main_controls(controls, args.out)
     fig_stored(stored, args.out)
     fig_probes(runs["probes"], args.out)
     fig_used(swept, args.out)
     fig_registers(swept, args.out)
     fig_lazy(swept, args.out)
     fig_heads(swept, args.out)
-    table_used(swept, args.out)
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ data/
 runs/**/plates.jpg
 runs/**/animals.jpg
 runs/**/contact_sheet.jpg
+runs/examples/
 
 # Default output folder of interpret.py. The committed copy of its tables is runs/screened/analysis/.
 analysis_out/

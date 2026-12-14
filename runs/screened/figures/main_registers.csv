@@ -1,0 +1,13 @@
+model,pairs,pair,registers_held_at,held_from_site,tf,lo90,hi90,verdict
+ViT-S/14 with registers,1000,animal differs,the paired image,0,0.004504072850419939,0.003401012494637046,0.005815083657731052,negligible
+ViT-S/14 with registers,1000,animal differs,an unrelated image (sham),0,0.006179250673516596,0.0010939936826664417,0.011460015902186635,negligible
+ViT-B/14 with registers,1000,animal differs,the paired image,0,0.004516416698570726,0.003225132658949937,0.006041935354256768,negligible
+ViT-B/14 with registers,1000,animal differs,an unrelated image (sham),0,0.006620568419185804,0.0012384439039351003,0.011528227470904746,negligible
+ViT-L/14 with registers,500,animal differs,the paired image,0,0.007789508522913753,0.005329334517275853,0.01094411209025819,negligible
+ViT-L/14 with registers,500,animal differs,an unrelated image (sham),0,0.013692264332478846,0.004598850714056878,0.023329198812176342,inconclusive
+ViT-S/14 with registers,1000,scene differs,the paired image,0,0.08132353814216474,0.06726952970634292,0.09690980670437221,used
+ViT-S/14 with registers,1000,scene differs,an unrelated image (sham),0,0.04755334882980925,0.032270708201349176,0.06321780227539989,present
+ViT-B/14 with registers,1000,scene differs,the paired image,0,0.0866234663872118,0.06733747441532698,0.11113156884534157,used
+ViT-B/14 with registers,1000,scene differs,an unrelated image (sham),0,0.05706007934563965,0.03549337197750108,0.08400823074674978,present
+ViT-L/14 with registers,500,scene differs,the paired image,0,0.18250217845335728,0.1520971900651549,0.2190420886525195,used
+ViT-L/14 with registers,500,scene differs,an unrelated image (sham),0,0.1110558043717335,0.07497094605722214,0.1617876175374734,used

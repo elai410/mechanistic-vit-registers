@@ -18,6 +18,7 @@ except linear heads and probes on frozen features.
 | `gate.py` | Learns one gate per block and register on what CLS (or CLS and the patches) take from the registers, to find which reads the output needs. See "Learned read gates" below. |
 | `dream.py` | Changes the pixels of an image, within a small bound, so that its registers match another image's, and reads what CLS and the heads do. See "Steering the registers through the pixels" below. |
 | `figures.py` | Draws the paper's tables and figures from the saved results of any set of runs. |
+| `examples.py` | Draws example stimuli for the paper: a pair of each kind with its sham image and its matched image. No model is run. |
 | `test_sanity.py` | 52 invariants that must hold for any weights. Run it before trusting any number. |
 | `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py`, `test_tokens.py`, `test_gate.py`, `test_dream.py` | 35, 24, 32, 26, 21, 16, 15 and 12 checks, most on planted data, where the right answer is known. |
 
@@ -142,8 +143,13 @@ python dream.py $SET --out runs/dream_S_reg
 **10. Figures and tables.**
 
 ```bash
-python figures.py runs --skip unscreened screen --out figures
+python figures.py runs --skip screen --out figures           # the runs you just made, on the machine that made them
+python figures.py runs/screened --out figures                # the committed results, from a fresh clone
 ```
+
+Add `--format pdf` for vector files and `--width 6.75` for another text width. Example
+stimuli for the paper come from `examples.py` (or `cluster/examples_cell.py`); they show
+dataset photos and stay out of the repository.
 
 **How long it takes.** These are estimates, scaled from the one timed run (ViT-S/14, 400
 pairs, 15 minutes on the slow route). The fast route does about a quarter of the work, and
@@ -517,21 +523,47 @@ drawn at the same size. Up to 0.875 the outer ring of patches is background for 
 ## Figures
 
 `figures.py` reads the results files and draws everything again from the saved numbers.
+Folders named `routecheck...` are left out, and folders named `control_...` are read as the
+control runs. One figure, `main_depth`, draws a table that `interpret.py` writes; it is looked
+for in `<folder>/analysis`, then in `analysis_out`.
+
+Figures for the main text are 5.5 in wide (the text block of a one-column paper; `--width`
+changes it) and use no type smaller than 7 pt.
 
 | Output | Shows |
 | --- | --- |
-| `table1_baseline.md`, `fig1_baseline.png` | the baseline: accuracy under each replacement, and the change from clean against the preset margin |
-| `fig2_stored.png` | constant share of each token, and how the rest splits between animal and scene, by depth |
-| `fig2_probes.png` | probe accuracy by depth for each token, with the controls |
-| `fig3_used.png` | transmitted fraction by depth for every token group |
-| `fig4_registers.png` | registers against the sham, their difference, and the final-register control |
-| `fig5_lazy.png` | patches with identical pixels, in the models with and without registers |
-| `fig6_heads.png` | the same swaps read through the three heads |
-| `table_used.md` | the headline numbers behind figures 3 to 6 |
+| `main_baseline.png`, `table_baseline.md` | the baseline: change in accuracy from clean under each replacement of the registers, against the preset margin |
+| `main_registers.png` | what the registers pass on when they are held at the values of the paired image, of an unrelated image (sham), and of a matched image once the control runs exist |
+| `main_two_kinds.png` | each register: its constant share, the scene it passes on alone, and the breed read from it one site before the last |
+| `main_depth.png` | by block: the attention of CLS on the registers, the image-specific part of what it reads, and the scene transfer owed to that read |
+| `main_patches.png` | patches with identical pixels: the breed stored in background patches, and what such patches pass on, with and without registers |
+| `main_remove_replace.png` | breed accuracy when the register part of CLS's attention update is removed or replaced |
+| `main_controls.png` | the register result at three sizes of the animal (drawn once the control runs exist) |
+
+Figures with every depth and every model fill a page each (7.2 to 7.9 in wide). In a 5.5 in
+text block their type shrinks to between 5 and 6 pt.
+
+| Output | Shows |
+| --- | --- |
+| `detail_stored.png` | constant share of each token, and how the rest splits between animal and scene, by depth |
+| `detail_probes.png` | probe accuracy by depth for each token, with the controls |
+| `detail_used.png` | transmitted fraction by depth for every token group |
+| `detail_registers.png` | registers against the sham, their difference, and the final-register control |
+| `detail_lazy.png` | patches with identical pixels, in the models with and without registers |
+| `detail_heads.png` | the same swaps read through the three heads |
+| `table_used.md` | each token group held at the donor's values from the first site on |
 
 Each figure has a `.csv` next to it with the values it shows. Colors mean the same thing in
 every figure: CLS blue, registers orange, object patches green, background patches yellow,
-and the sham and other references gray.
+and the sham and other references gray. Model size is one blue from light to dark. Every
+color comes with a mark of its own shape.
+
+Where a quantity has an interval printed by the run that measured it, the figures draw that
+interval. `interpret.py` resamples the sham image's identities as well for every quantity
+that involves the sham (differences and ratios), so those intervals are its own.
+
+`examples.py` draws example stimuli: for a pair of each kind, the image that is run, the
+paired image, the sham image and the matched image that the runs used for that pair.
 
 ## Go or no-go after a run
 
