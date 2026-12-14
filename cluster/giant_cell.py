@@ -1,10 +1,11 @@
 # Optional: the main runs for DINOv2 ViT-g/14, the largest model of the family and the only one of the four
 # sizes that is not distilled. Needs the setup cell to have run in this session.
 #
-# This cell has not been run on the cluster. Offline, the swap machinery passed its first checks on a ViT-g with
-# random weights before a time limit ended the test; the edit of what CLS takes from the registers (mechanism.py)
-# was never tried on this model. The first run downloads about 4.5 GB of weights. A run that fails does not stop
-# the cell, and finished runs are skipped, so the cell can be run again.
+# On an RTX A5000 the four runs took 48, 24, 70 and 29 minutes. The first run downloads about 4.5 GB of weights,
+# and so does the last. A run that fails does not stop the cell, and finished runs are skipped, so the cell can
+# be run again. The pilot without registers can fail its built-in comparison of the fast route with the full
+# run (it printed `sanity: FAIL` at 4.9e-2); cluster/route_check_cell.py with ROUTE_CHECK_SIZE = "G" then
+# compares the reported fractions through both routes.
 #
 # Order: the pilot with registers (with the matched register source), remove against replace, the baseline,
 # then the pilot without registers. Settings are smaller than for ViT-L: 300 pairs and every fourth site.

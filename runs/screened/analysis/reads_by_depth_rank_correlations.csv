@@ -8,3 +8,6 @@ B,12,norm of its image-specific part,0.85,0.0005
 L,12,share of CLS attention on registers,-0.03,0.9141
 L,12,norm of the register term,0.83,0.0008
 L,12,norm of its image-specific part,0.97,0.0
+g,10,share of CLS attention on registers,0.56,0.0897
+g,10,norm of the register term,0.82,0.0038
+g,10,norm of its image-specific part,0.82,0.0038

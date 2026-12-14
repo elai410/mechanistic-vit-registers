@@ -13,7 +13,9 @@ Preset and exploratory
     over sites of (1) the registers on object pairs, (2) the registers on scene pairs and
     (3) the unchanged patches on object pairs, against the bounds 0.02 and 0.05. They are
     in confirmatory.csv. Every other table here was designed after the results were seen
-    and is exploratory.
+    and is exploratory. ViT-g/14 was run after the results of the three smaller models
+    were known: the same three tests and bounds are applied to it, and no prediction for
+    it was written down beforehand.
 
 Typical use
     python interpret.py                      # reads runs/screened, writes ./analysis_out
@@ -32,7 +34,7 @@ import pandas as pd
 
 from stats import equivalence
 
-SIZES = ("S", "B", "L")
+SIZES = ("S", "B", "L", "g")
 
 
 def get_args():
@@ -49,6 +51,10 @@ class Runs:
         self.root = root
 
     def folder(self, script, size, kind="reg"):
+        for name in (size, size.upper()):                    # the cell for ViT-g names its folders with a capital G
+            path = os.path.join(self.root, f"{script}_{name}_{kind}")
+            if os.path.isdir(path):
+                return path
         return os.path.join(self.root, f"{script}_{size}_{kind}")
 
     def has(self, script, size, kind="reg"):
@@ -152,7 +158,7 @@ def main():
     rows = []
     for donor in ("object", "scene"):
         for kind in ("raw", "sham", "raw minus sham"):
-            for hi_, lo_ in (("B", "S"), ("L", "S"), ("L", "B")):
+            for hi_, lo_ in (("B", "S"), ("L", "S"), ("L", "B"), ("g", "S"), ("g", "B"), ("g", "L")):
                 if hi_ in sizes_done and lo_ in sizes_done:
                     dd = draws[(hi_, donor)][kind] - draws[(lo_, donor)][kind]
                     rows.append({"pairs": donor, "quantity": kind, "difference": f"{hi_} minus {lo_}", "value": fmt(est[(hi_, donor)][kind] - est[(lo_, donor)][kind], dd),

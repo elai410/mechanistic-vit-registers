@@ -2,18 +2,36 @@ pairs,quantity,difference,value,share of resamples at or below zero
 object,raw,B minus S,"+0.000 [-0.002, +0.002]",0.511
 object,raw,L minus S,"+0.003 [-0.001, +0.008]",0.096
 object,raw,L minus B,"+0.003 [-0.001, +0.009]",0.102
+object,raw,g minus S,"-0.001 [-0.005, +0.003]",0.716
+object,raw,g minus B,"-0.001 [-0.005, +0.004]",0.71
+object,raw,g minus L,"-0.004 [-0.010, +0.001]",0.915
 object,sham,B minus S,"+0.000 [-0.005, +0.006]",0.465
 object,sham,L minus S,"+0.008 [-0.003, +0.018]",0.117
 object,sham,L minus B,"+0.007 [-0.003, +0.018]",0.133
+object,sham,g minus S,"-0.006 [-0.015, +0.002]",0.888
+object,sham,g minus B,"-0.006 [-0.015, +0.002]",0.888
+object,sham,g minus L,"-0.013 [-0.026, -0.002]",0.968
 object,raw minus sham,B minus S,"-0.000 [-0.006, +0.006]",0.542
 object,raw minus sham,L minus S,"-0.004 [-0.015, +0.007]",0.729
 object,raw minus sham,L minus B,"-0.004 [-0.015, +0.008]",0.719
+object,raw minus sham,g minus S,"+0.005 [-0.004, +0.015]",0.18
+object,raw minus sham,g minus B,"+0.005 [-0.004, +0.015]",0.168
+object,raw minus sham,g minus L,"+0.009 [-0.004, +0.022]",0.114
 scene,raw,B minus S,"+0.005 [-0.020, +0.032]",0.361
 scene,raw,L minus S,"+0.101 [+0.058, +0.159]",0.0
 scene,raw,L minus B,"+0.096 [+0.053, +0.153]",0.002
+scene,raw,g minus S,"-0.063 [-0.087, -0.041]",1.0
+scene,raw,g minus B,"-0.069 [-0.101, -0.039]",0.999
+scene,raw,g minus L,"-0.165 [-0.223, -0.122]",1.0
 scene,sham,B minus S,"+0.010 [-0.010, +0.034]",0.232
 scene,sham,L minus S,"+0.064 [+0.025, +0.117]",0.006
 scene,sham,L minus B,"+0.054 [+0.012, +0.109]",0.022
+scene,sham,g minus S,"-0.034 [-0.055, -0.013]",0.991
+scene,sham,g minus B,"-0.044 [-0.074, -0.017]",0.994
+scene,sham,g minus L,"-0.098 [-0.148, -0.059]",0.999
 scene,raw minus sham,B minus S,"-0.004 [-0.024, +0.017]",0.644
 scene,raw minus sham,L minus S,"+0.038 [-0.005, +0.083]",0.064
 scene,raw minus sham,L minus B,"+0.042 [-0.005, +0.089]",0.068
+scene,raw minus sham,g minus S,"-0.029 [-0.050, -0.010]",0.987
+scene,raw minus sham,g minus B,"-0.025 [-0.051, +0.000]",0.949
+scene,raw minus sham,g minus L,"-0.067 [-0.113, -0.023]",0.987

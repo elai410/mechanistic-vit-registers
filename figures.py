@@ -119,6 +119,29 @@ def sort_key(key: Tuple[str, bool]):
     return (SIZE_ORDER.index(key[0]), not key[1])
 
 
+def training_note(keys) -> str:
+    """One line on how the checkpoints were trained, for a figure that shows ViT-g beside the smaller models.
+
+    The released DINOv2 ViT-S, ViT-B and ViT-L checkpoints are distilled from the ViT-g; the ViT-g is the one
+    trained from scratch (model card of facebookresearch/dinov2).
+    """
+    sizes = [k[0] for k in keys]
+    small = [s for s in sizes if s != "g"]
+    if "g" not in sizes or not small:
+        return ""
+    listed = "ViT-" + small[0] if len(small) == 1 else ", ".join("ViT-" + s for s in small[:-1]) + " and ViT-" + small[-1]
+    return f"ViT-g is trained from scratch. {listed} {'is a distilled model' if len(small) == 1 else 'are distilled models'}."
+
+
+def matched_run(key: Tuple[str, bool], run: Dict, controls: Dict) -> Optional[Dict]:
+    """The run that measured the matched register source for this model: the control run at the standard
+    size of the animal where there is one, else the main run itself if it already holds the measurement."""
+    for R in (controls.get((key[0], STANDARD_BOX)), run):
+        if R and all("reg_matched" in R.get("used_extras", {}).get(s, {}) for s in SWAPS):
+            return R
+    return None
+
+
 def find_runs(paths: Sequence[str], skip: Sequence[str]) -> Dict[str, Dict[Tuple, Dict]]:
     """{'pilot' | 'baseline' | 'probes' | 'mechanism': {(size, registers): results}, 'control': {(size, box): results}}."""
     kinds = {"pilot_results.json": "pilot", "baseline_results.json": "baseline", "probes_results.json": "probes",
@@ -255,9 +278,10 @@ def estimate(ax, at: float, value: float, lo: Optional[float], hi: Optional[floa
 def left_legend(fig, handles, labels, left: float, title: Optional[str] = None, ncol: int = 1, note: Optional[str] = None):
     """A key at the lower left of the figure, starting `left` inches (at W = 5.5) from its edge, with an optional line of small print under it."""
     inch = (W / 5.5) / fig.get_size_inches()[1]
+    lines = note.count("\n") + 1 if note else 0                          # each further line of small print lifts the key by 0.14 in
     if note:
-        fig.text(left / 5.5, 0.05 * inch, note, ha="left", va="bottom", fontsize=SMALL, color=INK2)
-    leg = fig.legend(handles, labels, loc="lower left", bbox_to_anchor=(left / 5.5, (0.22 if note else 0.05) * inch), ncol=ncol, frameon=False, title=title,
+        fig.text(left / 5.5, 0.05 * inch, note, ha="left", va="bottom", fontsize=SMALL, color=INK2, linespacing=1.35)
+    leg = fig.legend(handles, labels, loc="lower left", bbox_to_anchor=(left / 5.5, (0.22 + 0.14 * (lines - 1) if note else 0.05) * inch), ncol=ncol, frameon=False, title=title,
                      title_fontsize=SMALL, handlelength=1.6, columnspacing=1.6, handletextpad=0.5, borderaxespad=0, borderpad=0)
     leg._legend_box.align = "left"
     return leg
@@ -418,11 +442,11 @@ def fig_baseline(runs: Dict, out: str):
             titles(ax, f"{SET_LABEL[setname]}: {title}", f"{metric}, {n:,} images")
     fig.text((left + wide + mid / 2) / 5.5, 0.64 * (W / 5.5) / fig.get_size_inches()[1], "change in accuracy from clean, with 90% interval",
              ha="center", va="center", fontsize=8, color=INK2)
-    entries = [(key_mark(SIZE_COLOR[k[0]], SIZE_MARK[k[0]]), f"ViT-{k[0]}/14") for k in keys]
     names = " / ".join(k[0] for k in keys)
-    entries += [(key_patch(GRID, 0.8), "preset margin: within 1 point of clean"),
-                (plt.Line2D([], [], color=INK2, lw=LW, marker="<", ms=4.5, mfc=INK2, mec=INK2), f"off the scale, with its value ({names})")]
-    shared_legend(fig, entries, y=0.008, ncol=len(keys))
+    inch = (W / 5.5) / fig.get_size_inches()[1]                          # two rows, so that any number of models fits the width
+    shared_legend(fig, [(key_mark(SIZE_COLOR[k[0]], SIZE_MARK[k[0]]), f"ViT-{k[0]}/14") for k in keys], y=0.24 * inch)
+    shared_legend(fig, [(key_patch(GRID, 0.8), "preset margin: within 1 point of clean"),
+                        (plt.Line2D([], [], color=INK2, lw=LW, marker="<", ms=4.5, mfc=INK2, mec=INK2), f"off the scale, with its value ({names})")], y=0.03 * inch)
     save(fig, out, "main_baseline", rows_csv)
 
 
@@ -463,7 +487,8 @@ def fig_stored(runs: Dict, out: str):
                 rows_csv.append({"model": model_label(key), "token": g, "site": r["site"], "constant_share": r["const_frac"],
                                  "object_share": r["fg"], "scene_share": r["bg"], "interaction_share": r["inter"]})
             ax.set_ylim(0, 1.0)
-            ax.set_xlim(xs[0] - 0.9, xs[-1] + 0.9)
+            pad = max(0.9, 0.5 * width + 0.25)                           # room for the first and the last bar when sites are several blocks apart
+            ax.set_xlim(xs[0] - pad, xs[-1] + pad)
             ax.set_xticks([xs[0], xs[len(xs) // 2], xs[-1]])
             if i == 0:
                 ax.set_title(STORED_LABEL.get(groups[j], g.replace("reg", "register\n")), fontsize=8)
@@ -745,14 +770,16 @@ def fig_main_registers(runs: Dict, controls: Dict, out: str):
     if not runs:
         return
     keys = list(runs)
-    third = {k: controls[(k[0], STANDARD_BOX)]["used_extras"] for k in keys
-             if "reg_matched" in controls.get((k[0], STANDARD_BOX), {}).get("used_extras", {}).get("swap_scene", {})}
+    third = {k: M["used_extras"] for k in keys for M in [matched_run(k, runs[k], controls)] if M is not None}
     series = [("reg", "the paired image", ORANGE, "o", True), ("reg_sham", "an unrelated image (sham)", INK2, "D", False)]
     if third:
         series.append(("reg_matched", "a third image that has the paired image's scene (right) or animal (left)", ORANGE, "s", False))
     step = 0.24 if len(series) == 2 else 0.22
     offsets = [(i - (len(series) - 1) / 2) * step for i in range(len(series))]
-    bottom, top, left, right, mid, tall = 0.96 + 0.15 * (len(series) - 2), 0.30, 0.58, 1.25, 0.14, 1.5
+    many = len(keys) > 3                                                 # four models: shorter tick labels, and their meaning in the small print
+    notes = ["Under each model: the number of image pairs. Lines: 90% intervals." if many else "n: pairs of images. Lines: 90% intervals."]
+    notes += [training_note(keys)] if training_note(keys) else []
+    bottom, top, left, right, mid, tall = 0.96 + 0.15 * (len(series) - 2) + 0.14 * (len(notes) - 1), 0.30, 0.58, 1.25, 0.14, 1.5
     fig, place = canvas(bottom + tall + top)
     wide = (5.5 - left - right - mid) / 2
     axes = [place(left + j * (wide + mid), bottom, wide, tall) for j in range(2)]
@@ -778,7 +805,7 @@ def fig_main_registers(runs: Dict, controls: Dict, out: str):
                             fontsize=SMALL, color=INK)
         ax.set_xlim(-0.75, len(keys) - 0.45)
         ax.set_xticks(range(len(keys)))
-        ax.set_xticklabels([f"ViT-{k[0]}/14\nn = {runs[k]['args']['pairs']:,}" for k in keys])
+        ax.set_xticklabels([f"ViT-{k[0]}\n{runs[k]['args']['pairs']:,}" if many else f"ViT-{k[0]}/14\nn = {runs[k]['args']['pairs']:,}" for k in keys])
         ax.tick_params(axis="x", length=0)
         ax.set_title(f"pairs that differ in the {'animal' if swap == 'swap_object' else 'scene'}")
     for ax in axes:
@@ -790,44 +817,54 @@ def fig_main_registers(runs: Dict, controls: Dict, out: str):
     axes[1].tick_params(labelleft=False)
     axes[0].set_ylabel("transmitted fraction")
     left_legend(fig, [key_mark(c, m, f) for _, _, c, m, f in series], [n for _, n, _, _, _ in series], left, ncol=2 if len(series) == 2 else 1,
-                title="The registers are held, from the first site on, at the values of", note="n: pairs of images. Lines: 90% intervals.")
+                title="The registers are held, from the first site on, at the values of", note="\n".join(notes))
     save(fig, out, "main_registers", rows_csv)
 
 
 def fig_main_two_kinds(pilot: Dict, probes: Dict, out: str):
-    """Each register on three counts: how constant it is, what scene it passes on, what breed can be read from it."""
-    keys = [k for k in pilot if k[1] and k in probes and "stored" in pilot[k] and "reg0" in pilot[k].get("used_extras", {}).get("swap_scene", {})]
+    """Each register on three counts: how constant it is, what scene it passes on, what breed can be read from it.
+
+    A model without a probe run is drawn on the first two counts, and the third panel says that no probe was run for it.
+    """
+    keys = [k for k in pilot if k[1] and "stored" in pilot[k] and "reg0" in pilot[k].get("used_extras", {}).get("swap_scene", {})]
     if not keys:
         return
     rows, y = [], 0.0
     for key in keys:
-        R, P = pilot[key], probes[key]
+        R, P = pilot[key], probes.get(key)
         for g in sorted((g for g in R["stored"] if g[:3] == "reg" and g[3:].isdigit()), key=lambda g: int(g[3:])):
-            if g not in R["used_extras"]["swap_scene"] or g not in P["probes"]["breed"]:
+            if g not in R["used_extras"]["swap_scene"]:
                 continue
-            t, p = R["used_extras"]["swap_scene"][g], P["probes"]["breed"][g][-2]
+            t = R["used_extras"]["swap_scene"][g]
+            p = P["probes"]["breed"][g][-2] if P is not None and g in P["probes"]["breed"] else None
             rows.append({"model": model_label(key), "size": key[0], "register": int(g[3:]), "y": y,
                          "constant_share_last_site": R["stored"][g][-1]["const_frac"],
                          "scene_tf_alone": t["tf"], "scene_tf_lo90": t["lo90"], "scene_tf_hi90": t["hi90"],
-                         "breed_probe_before_last": p["acc"], "breed_probe_lo90": p["lo90"], "breed_probe_hi90": p["hi90"], "breed_probe_site": p["site"],
-                         "breed_chance": P["chance"]["breed"]})
+                         "breed_probe_before_last": p["acc"] if p else None, "breed_probe_lo90": p["lo90"] if p else None,
+                         "breed_probe_hi90": p["hi90"] if p else None, "breed_probe_site": p["site"] if p else None,
+                         "breed_chance": P["chance"]["breed"] if p else None})
             y += 1
         y += 0.8
     span = rows[-1]["y"]
-    top, bottom, left, right, mid, tall = 0.58, 0.86, 1.08, 0.14, 0.22, 0.175 * (span + 1.4)
-    fig, place = canvas(top + tall + bottom)
-    wide = (5.5 - left - right - 2 * mid) / 3
     specs = [("constant_share_last_site", None, "constant share", "at the last site", "share of the register", 1.0),
-             ("scene_tf_alone", ("scene_tf_lo90", "scene_tf_hi90"), "scene passed on", "register swapped alone", "transmitted fraction", None),
-             ("breed_probe_before_last", ("breed_probe_lo90", "breed_probe_hi90"), "breed read from it", "one site before the last", "probe accuracy", 1.0)]
+             ("scene_tf_alone", ("scene_tf_lo90", "scene_tf_hi90"), "scene passed on", "register swapped alone", "transmitted fraction", None)]
+    probed = any(r["breed_probe_before_last"] is not None for r in rows)
+    if probed:
+        specs.append(("breed_probe_before_last", ("breed_probe_lo90", "breed_probe_hi90"), "breed read from it", "one site before the last", "probe accuracy", 1.0))
+    top, bottom, left, right, mid, tall = 0.58, 0.86 + (0.17 if training_note(keys) else 0.0), 1.08, 0.14, 0.22, 0.175 * (span + 1.4)
+    fig, place = canvas(top + tall + bottom)
+    wide = (5.5 - left - right - (len(specs) - 1) * mid) / len(specs)
+    sizes = list(dict.fromkeys(r["size"] for r in rows))
+    middle = {size: float(np.mean([r["y"] for r in rows if r["size"] == size])) for size in sizes}
     for j, (field, iv, main_title, sub, xlabel, xmax) in enumerate(specs):
         ax = place(left + j * (wide + mid), bottom, wide, tall)
-        for r in rows:
+        drawn = [r for r in rows if r[field] is not None]
+        for r in drawn:
             color, mark = (INK, "s") if r["constant_share_last_site"] > NEARLY_CONSTANT else (ORANGE, "o")
             if iv is None:                                               # a single number: a thin stem from zero
                 ax.plot([0, r[field]], [r["y"], r["y"]], color=AXIS, lw=0.9, zorder=2)
             estimate(ax, r["y"], r[field], r[iv[0]] if iv else None, r[iv[1]] if iv else None, color, mark, upright=False)
-        reach = xmax or 1.1 * max(r[iv[1]] for r in rows)
+        reach = xmax or 1.1 * max(r[iv[1]] for r in drawn)
         ax.set_xlim(-0.04 * reach, reach * (1.05 if xmax else 1.0))
         ax.set_ylim(span + 0.7, -0.7)
         ax.set_yticks([r["y"] for r in rows])
@@ -841,15 +878,21 @@ def fig_main_two_kinds(pilot: Dict, probes: Dict, out: str):
         ax.set_xlabel(xlabel)
         titles(ax, main_title, sub)
         if field == "breed_probe_before_last":
-            ax.axvline(rows[0]["breed_chance"], color=INK2, lw=1.0, ls=(0, (1, 2)), zorder=1.5)
+            ax.axvline(drawn[0]["breed_chance"], color=INK2, lw=1.0, ls=(0, (1, 2)), zorder=1.5)
+            for size in sizes:                                           # a model that has no probe run
+                if all(r[field] is None for r in rows if r["size"] == size):
+                    ax.annotate("no probe was run\nfor this model", xy=(0.5, middle[size]), xycoords=("axes fraction", "data"), ha="center", va="center",
+                                fontsize=SMALL, color=INK2)
         if j == 0:
-            for size in dict.fromkeys(r["size"] for r in rows):
-                ax.annotate(f"ViT-{size}", xy=(0, float(np.mean([r["y"] for r in rows if r["size"] == size]))), xycoords=("axes fraction", "data"),
+            for size in sizes:
+                ax.annotate(f"ViT-{size}", xy=(0, middle[size]), xycoords=("axes fraction", "data"),
                             xytext=(-50, 0), textcoords="offset points", ha="right", va="center", fontsize=8, color=INK, annotation_clip=False)
-    left_legend(fig, [key_mark(INK, "s", lw=0), key_mark(ORANGE, "o", lw=0), plt.Line2D([], [], color=INK2, lw=LW),
-                      plt.Line2D([], [], color=INK2, lw=1.0, ls=(0, (1, 2)))],
-                [f"nearly constant register (constant share above {NEARLY_CONSTANT:.2f})", "register that varies with the image", "90% interval",
-                 "chance"], left, ncol=2)
+    handles = [key_mark(INK, "s", lw=0), key_mark(ORANGE, "o", lw=0), plt.Line2D([], [], color=INK2, lw=LW)]
+    labels = [f"nearly constant register (constant share above {NEARLY_CONSTANT:.2f})", "register that varies with the image", "90% interval"]
+    if probed:
+        handles.append(plt.Line2D([], [], color=INK2, lw=1.0, ls=(0, (1, 2))))
+        labels.append("chance")
+    left_legend(fig, handles, labels, left, ncol=2, note=training_note(keys) or None)
     save(fig, out, "main_two_kinds", [{k: v for k, v in r.items() if k != "y"} for r in rows])
 
 
@@ -866,6 +909,14 @@ def fig_main_depth(analysis: Optional[str], out: str):
         return
     rho = {(r["size"], r["quantity"]): float(r[RHO]) for r in read_table(analysis, "reads_by_depth_rank_correlations")}
     sizes = [s for s in SIZE_ORDER if any(r["size"] == s for r in table)]
+    # The figure splits a transfer over the blocks, so it shows the models that have one to split: those whose
+    # registers pass on at least the preset 0.05 of the scene in total. The rows of the others stay in the table.
+    total = {s: sum(float(r["scene transfer owed to reads in these blocks"]) for r in table if r["size"] == s) for s in sizes}
+    for s in [s for s in sizes if total[s] < 0.05]:
+        print(f"note: main_depth leaves out ViT-{s}/14, whose registers pass on {total[s]:.3f} of the scene in total (below 0.05)")
+    sizes = [s for s in sizes if total[s] >= 0.05]
+    if not sizes:
+        return
     data = {}
     for s in sizes:
         sub = [r for r in table if r["size"] == s]
@@ -988,7 +1039,9 @@ def fig_main_remove_replace(runs: Dict, out: str):
     if not runs:
         return
     keys = list(runs)
-    top, bottom, left, right, mid, tall = 0.46, 1.16, 0.58, 0.10, 0.16, 1.35
+    counts = sorted({R["args"]["pairs"] for R in runs.values()})
+    notes = ([f"{counts[0]:,} images per model."] if len(counts) == 1 else []) + ([training_note(keys)] if training_note(keys) else [])
+    top, bottom, left, right, mid, tall = 0.46, 1.16 + (0.17 + 0.14 * (len(notes) - 1) if notes else 0.0), 0.58, 0.10, 0.16, 1.35
     fig, place = canvas(top + tall + bottom)
     wide = (5.5 - left - right - (len(keys) - 1) * mid) / len(keys)
     rows_csv = []
@@ -1009,15 +1062,15 @@ def fig_main_remove_replace(runs: Dict, out: str):
         ax.set_ylim(-0.04, 1.04)
         ax.set_xlim(-0.4, len(steps) - 0.6)
         ax.set_xticks(range(len(steps)))
-        ax.set_xticklabels([f"all {b}" if b == depth else f"last {b}" for b in steps])
+        ax.set_xticklabels(["all" if b == depth else f"{b}" for b in steps])
         ax.tick_params(labelleft=j == 0)
-        titles(ax, f"ViT-{key[0]}/14", f"{R['args']['pairs']:,} images")
+        titles(ax, f"ViT-{key[0]}/14", f"{depth} blocks" + ("" if len(counts) == 1 else f", {R['args']['pairs']:,} images"))
         if j == 0:
             ax.set_ylabel("breed accuracy")
-    fig.text((left + (5.5 - left - right) / 2) / 5.5, (bottom - 0.34) * (W / 5.5) / fig.get_size_inches()[1], "blocks in which the edit is made",
+    fig.text((left + (5.5 - left - right) / 2) / 5.5, (bottom - 0.34) * (W / 5.5) / fig.get_size_inches()[1], "number of last blocks in which the edit is made",
              ha="center", va="center", fontsize=8, color=INK2)
     left_legend(fig, [key_line(c, ls=ls, marker=m) for _, c, m, ls in EDITS.values()] + [bounds_key()], [n for n, _, _, _ in EDITS.values()] + ["unedited model"],
-                left, ncol=2, title="The part of CLS's attention update that comes from the registers is")
+                left, ncol=2, title="The part of CLS's attention update that comes from the registers is", note="\n".join(notes) or None)
     save(fig, out, "main_remove_replace", rows_csv)
 
 
@@ -1076,9 +1129,9 @@ def table_registers(runs: Dict, controls: Dict, out: str):
             if "tf_minus_sham" in r:
                 row["Paired minus sham"] = span(r, "tf_minus_sham", "minus_sham_lo90", "minus_sham_hi90", "+")
             rows.append(row)
-            C = controls.get((key[0], STANDARD_BOX), {})
-            m = C.get("used_extras", {}).get(swap, {}).get("reg_matched")
-            if m:                                                        # the control run measured all three on the same pairs
+            C = matched_run(key, R, controls)
+            if C is not None:                                            # that run measured all three on the same pairs
+                m = C["used_extras"][swap]["reg_matched"]
                 matched.append({**head, "n": C["args"]["pairs"], "Paired image": span(C["used"][swap]["reg"]["clamp"][0]), "Matched image": span(m),
                                 "Matched minus paired": span(m, "tf_minus_donor_swap", "minus_donor_swap_lo90", "minus_donor_swap_hi90", "+"),
                                 "Matched minus sham": span(m, "tf_minus_sham", "minus_sham_lo90", "minus_sham_hi90", "+")})

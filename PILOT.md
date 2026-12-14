@@ -30,14 +30,22 @@ DINOv2 ViT-S/14 with and without registers, and the pilot ran end to end on ViT-
 registers. Its output is in `runs/unscreened/pilot_S_reg` (37 cutouts on 20 plates, 400
 pairs). That run used every plate and cutout, before screening.
 
-**Offline only, with random weights or stand-in images:** everything added after that run.
-In `pilot.py`: the fast route, the scene head, the per-register and four-patch extras, the
-comparison of registers against the sham, the read-out through the heads, the per-pair
-arrays, the checkpoints and `--sheets-only`. All of `probes.py`, `shortcut.py`, `mechanism.py`, `unread.py`, `tokens.py`, `gate.py` and `dream.py`.
-`figures.py` was also run on the real outputs of the first runs.
+**On pretrained weights (RTX A5000, 2026-12-13 and 2026-12-14):** every script ran for ViT-S/14,
+ViT-B/14 and ViT-L/14 on the screened image set (65 cutouts on 29 plates). The outputs are in
+`runs/screened`. The built-in comparison of the fast route with the full run failed in three
+runs of models without registers: the pilot at ViT-B/14, and the shortcut script at ViT-B/14
+and ViT-L/14. For each, a route check then compared every reported fraction through both
+routes, and they agreed (`runs/screened/routecheck_*`). The two controls of the register
+result ran for the three sizes. For ViT-g/14 the pilot with registers, remove against replace
+and the baseline ran with smaller settings and passed their checks. The pilot without
+registers at ViT-g/14 failed the same built-in comparison; its results are kept out of
+`runs/screened` until a route check has compared its fractions through both routes.
 
-**Not yet run:** ViT-B and ViT-L, the models without registers, and half precision (`--amp`).
-Do not use `--amp` for results until it has been compared with full precision.
+**Offline only, with random weights or stand-in images:** the test suites (`test_*.py`). They
+check the machinery, not the results.
+
+**Not run:** half precision (`--amp`). Do not use `--amp` for results until it has been
+compared with full precision.
 
 ## Run it (Colab with a T4)
 
@@ -208,11 +216,20 @@ maintenance window does not start.
   route, and compares every transmitted fraction. The rule fixed in advance: the routes
   agree if none differs by more than 0.002, a tenth of the bound for "negligible". Use it
   when a run prints `sanity: FAIL` or `fast route against the full run: ... (FAIL)`.
+  It checks ViT-B/14 unless `ROUTE_CHECK_SIZE` is set to `"S"`, `"L"` or `"G"` first; for
+  ViT-g/14 it uses the sites and the batch of `giant_cell.py`. A route that already finished
+  is skipped when the cell runs again.
 - `cluster/shortcut_route_check_cell.py` does the same for the shortcut script. For ViT-B/14
   and ViT-L/14 without registers it runs `shortcut.py` twice with the settings of the original
   run, once with the fast route and once with `--full-run` (the whole model again for every
   swap), and compares every transmitted fraction of the route trace under the same rule. It
   also compares the original run of each model with the full run.
+- `cluster/giant_cell.py` is optional. It runs four scripts for ViT-g/14, the one model of the
+  family that is trained from scratch (ViT-S, ViT-B and ViT-L are distilled from it): the pilot
+  with registers, remove against replace, the baseline, and the pilot without registers, with
+  300 pairs and every fourth site. On an RTX A5000 the four took 48, 24, 70 and 29 minutes. The
+  first run downloads about 4.5 GB of weights, and so does the last. Results are packed into
+  `~/runs_G_results.zip` and `~/runs_G_arrays.zip`.
 
 The printed output of every step is also kept in `runs/logs/`.
 
@@ -518,8 +535,9 @@ image, and the row must then equal the donor swap exactly.
 are used at every size and the same `--drop-fg` list applies. The scene head's training composites are
 drawn at the same size. Up to 0.875 the outer ring of patches is background for every animal.
 
-`interpret.py` reads the standard runs in `runs/screened`. The control runs are written to
-`runs/control_box<size>_<model>_reg`.
+`interpret.py` reads the standard runs in `runs/screened` for ViT-S, ViT-B, ViT-L and, where
+its folders exist (`pilot_G_reg` and so on), ViT-g. A table leaves out a model that lacks the
+run it needs. The control runs are written to `runs/control_box<size>_<model>_reg`.
 
 ## Figures
 
@@ -534,12 +552,16 @@ changes it) and use no type smaller than 7 pt.
 | Output | Shows |
 | --- | --- |
 | `main_baseline.png`, `table_baseline.md` | the baseline: change in accuracy from clean under each replacement of the registers, against the preset margin |
-| `main_registers.png` | what the registers pass on when they are held at the values of the paired image, of an unrelated image (sham), and of a matched image once the control runs exist |
-| `main_two_kinds.png` | each register: its constant share, the scene it passes on alone, and the breed read from it one site before the last |
-| `main_depth.png` | by block: the attention of CLS on the registers, the image-specific part of what it reads, and the scene transfer owed to that read |
+| `main_registers.png` | what the registers pass on when they are held at the values of the paired image, of an unrelated image (sham), and of a matched image (from the control run at the standard size, or from the run itself where it holds that measurement) |
+| `main_two_kinds.png` | each register: its constant share, the scene it passes on alone, and the breed read from it one site before the last (a model without a probe run is drawn on the first two) |
+| `main_depth.png` | by block: the attention of CLS on the registers, the image-specific part of what it reads, and the scene transfer owed to that read, for the models whose registers pass on at least 0.05 of the scene in total |
 | `main_patches.png` | patches with identical pixels: the breed stored in background patches, and what such patches pass on, with and without registers |
 | `main_remove_replace.png` | breed accuracy when the register part of CLS's attention update is removed or replaced |
 | `main_controls.png` | the register result at three sizes of the animal (drawn once the control runs exist) |
+
+Where ViT-g is drawn beside the smaller models, `main_registers`, `main_two_kinds` and
+`main_remove_replace` carry one line of small print on training: ViT-g is trained from
+scratch and the others are distilled models (model card of DINOv2).
 
 Figures with every depth and every model fill a page each (7.2 to 7.9 in wide). In a 5.5 in
 text block their type shrinks to between 5 and 6 pt.

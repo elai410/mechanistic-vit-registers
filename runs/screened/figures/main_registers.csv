@@ -8,6 +8,9 @@ ViT-B/14 with registers,1000,animal differs,a third image that has the paired im
 ViT-L/14 with registers,500,animal differs,the paired image,0,0.007789508522913753,0.005329334517275853,0.01094411209025819,negligible
 ViT-L/14 with registers,500,animal differs,an unrelated image (sham),0,0.013692264332478846,0.004598850714056878,0.023329198812176342,inconclusive
 ViT-L/14 with registers,500,animal differs,a third image that has the paired image's scene (right) or animal (left),0,0.016645336672731582,0.009702604054002707,0.024105277971692887,inconclusive
+ViT-g/14 with registers,300,animal differs,the paired image,0,0.0034978296470411065,0.0015653057108165457,0.00599338242079341,negligible
+ViT-g/14 with registers,300,animal differs,an unrelated image (sham),0,0.00029781011548529144,-0.007162313908265152,0.006741266841526002,negligible
+ViT-g/14 with registers,300,animal differs,a third image that has the paired image's scene (right) or animal (left),0,0.0006604452253837279,-0.004616503792632561,0.005942410710701859,negligible
 ViT-S/14 with registers,1000,scene differs,the paired image,0,0.08132353814216474,0.06726952970634292,0.09690980670437221,used
 ViT-S/14 with registers,1000,scene differs,an unrelated image (sham),0,0.04755334882980925,0.032270708201349176,0.06321780227539989,present
 ViT-S/14 with registers,1000,scene differs,a third image that has the paired image's scene (right) or animal (left),0,0.07920798780215509,0.06288927578866445,0.09687391702644613,used
@@ -17,3 +20,6 @@ ViT-B/14 with registers,1000,scene differs,a third image that has the paired ima
 ViT-L/14 with registers,500,scene differs,the paired image,0,0.18250217845335728,0.1520971900651549,0.2190420886525195,used
 ViT-L/14 with registers,500,scene differs,an unrelated image (sham),0,0.1110558043717335,0.07497094605722214,0.1617876175374734,used
 ViT-L/14 with registers,500,scene differs,a third image that has the paired image's scene (right) or animal (left),0,0.17933530082812024,0.14126175957816742,0.22100070224647492,used
+ViT-g/14 with registers,300,scene differs,the paired image,0,0.01797520241896508,0.00976024800607796,0.02828396793019756,inconclusive
+ViT-g/14 with registers,300,scene differs,an unrelated image (sham),0,0.013409733869291618,0.0005209243294152062,0.027573107714226254,inconclusive
+ViT-g/14 with registers,300,scene differs,a third image that has the paired image's scene (right) or animal (left),0,0.021473616021815675,0.010241788514754957,0.03535430330811183,inconclusive

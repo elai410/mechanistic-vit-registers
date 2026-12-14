@@ -75,3 +75,29 @@
 | another photo's registers | 1.000 | +0.000 [+0.000, +0.000] | flat | 0.941 | +0.004 [-0.006, +0.014] | inconclusive | 0.950 |
 | CLS held at its mean (reference) | 0.988 | -0.012 [-0.028, -0.002] | inconclusive | 0.771 | -0.167 [-0.231, -0.105] | changed | 0.673 |
 | another photo's patch tokens (control) | 0.000 | -1.000 [-1.000, -1.000] | changed | 0.000 | -0.937 [-0.972, -0.897] | changed | 0.039 |
+
+**ViT-g/14 with registers, natural photos (n = 3669)**
+
+| Replaced by | Cat vs dog | Change [90% interval] | Verdict | Breed | Change [90% interval] | Verdict | Cosine to clean |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| nothing (clean) | 1.000 |  |  | 0.967 |  |  | 1.000 |
+| their own values (check) | 1.000 | +0.000 [+0.000, +0.000] | flat | 0.967 | +0.000 [+0.000, +0.000] | flat | 1.000 |
+| zeros | 0.500 | -0.500 [-0.515, -0.486] | changed | 0.057 | -0.910 [-0.918, -0.902] | changed | 0.019 |
+| their mean | 1.000 | +0.000 [+0.000, +0.000] | flat | 0.968 | +0.001 [-0.001, +0.003] | flat | 0.997 |
+| noise | 1.000 | +0.000 [+0.000, +0.000] | flat | 0.968 | +0.001 [-0.001, +0.002] | flat | 0.996 |
+| another photo's registers | 1.000 | +0.000 [+0.000, +0.000] | flat | 0.968 | +0.000 [-0.002, +0.002] | flat | 0.994 |
+| CLS held at its mean (reference) | 0.557 | -0.443 [-0.457, -0.429] | changed | 0.750 | -0.217 [-0.228, -0.205] | changed | 0.452 |
+| another photo's patch tokens (control) | 0.000 | -1.000 [-1.000, -1.000] | changed | 0.000 | -0.967 [-0.972, -0.962] | changed | 0.017 |
+
+**ViT-g/14 with registers, composites (n = 1885)**
+
+| Replaced by | Cat vs dog | Change [90% interval] | Verdict | Breed | Change [90% interval] | Verdict | Cosine to clean |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| nothing (clean) | 1.000 |  |  | 0.936 |  |  | 1.000 |
+| their own values (check) | 1.000 | +0.000 [+0.000, +0.000] | flat | 0.936 | +0.000 [+0.000, +0.000] | flat | 1.000 |
+| zeros | 0.500 | -0.500 [-0.610, -0.393] | changed | 0.033 | -0.902 [-0.949, -0.845] | changed | 0.084 |
+| their mean | 1.000 | +0.000 [+0.000, +0.000] | flat | 0.935 | -0.001 [-0.006, +0.003] | flat | 0.997 |
+| noise | 1.000 | +0.000 [+0.000, +0.000] | flat | 0.935 | -0.001 [-0.005, +0.003] | flat | 0.996 |
+| another photo's registers | 1.000 | +0.000 [+0.000, +0.000] | flat | 0.933 | -0.003 [-0.009, +0.003] | flat | 0.994 |
+| CLS held at its mean (reference) | 0.997 | -0.003 [-0.009, +0.000] | flat | 0.795 | -0.141 [-0.200, -0.086] | changed | 0.603 |
+| another photo's patch tokens (control) | 0.000 | -1.000 [-1.000, -1.000] | changed | 0.000 | -0.936 [-0.970, -0.891] | changed | 0.044 |

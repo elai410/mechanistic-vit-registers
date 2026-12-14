@@ -311,3 +311,91 @@ ViT-L/14 with registers,scene differs,final registers (control),18,0.64640122652
 ViT-L/14 with registers,scene differs,final registers (control),20,0.6434507966041565,,
 ViT-L/14 with registers,scene differs,final registers (control),22,0.6322659850120544,,
 ViT-L/14 with registers,scene differs,final registers (control),24,1.0,,
+ViT-g/14 with registers,animal differs,registers,0,0.0034978296470411065,0.0015653057108165457,0.00599338242079341
+ViT-g/14 with registers,animal differs,registers,4,0.0034975148744919174,0.0015676147852637214,0.005994284178349559
+ViT-g/14 with registers,animal differs,registers,8,0.0035043997346848725,0.0015862286628924483,0.006013414615248975
+ViT-g/14 with registers,animal differs,registers,12,0.0035171334772210344,0.0016024177130369343,0.005999138981555665
+ViT-g/14 with registers,animal differs,registers,16,0.0034899218406763267,0.001615369539608048,0.005939143801572179
+ViT-g/14 with registers,animal differs,registers,20,0.003355014477681199,0.0015933777649135914,0.005589989081889922
+ViT-g/14 with registers,animal differs,registers,24,0.00318149641943053,0.0015790795225511219,0.005105230012049504
+ViT-g/14 with registers,animal differs,registers,28,0.002889982637982519,0.001399079692180597,0.004710628314288738
+ViT-g/14 with registers,animal differs,registers,32,0.0019075188617964896,0.0007577711499555219,0.0032891274863749587
+ViT-g/14 with registers,animal differs,registers,36,0.00013568608983342644,-0.000508350275221397,0.0008861238944106875
+ViT-g/14 with registers,animal differs,registers,40,0.0,0.0,0.0
+ViT-g/14 with registers,animal differs,sham,0,0.00029781011548529144,-0.007162313908265152,0.006741266841526002
+ViT-g/14 with registers,animal differs,sham,4,0.00021339632039480634,-0.007248207416712232,0.006694048426191096
+ViT-g/14 with registers,animal differs,sham,8,9.245753495736259e-05,-0.0074288836053501015,0.006558152087972956
+ViT-g/14 with registers,animal differs,sham,12,8.786499100531271e-05,-0.007410527114484961,0.006487735591058638
+ViT-g/14 with registers,animal differs,sham,16,2.072097153862079e-06,-0.007553629232482899,0.006449310870057473
+ViT-g/14 with registers,animal differs,sham,20,-0.000155817456950662,-0.0075805177835040205,0.006200173232516829
+ViT-g/14 with registers,animal differs,sham,24,-0.0001771407051753225,-0.007459377586663016,0.006207356748993705
+ViT-g/14 with registers,animal differs,sham,28,-0.00018880414101112293,-0.006934040463618734,0.005782257441130589
+ViT-g/14 with registers,animal differs,sham,32,0.00043035873886960866,-0.00465458976124362,0.004981221367963022
+ViT-g/14 with registers,animal differs,sham,36,0.00028863402848322903,-0.0012793223974215861,0.0018581589610357219
+ViT-g/14 with registers,animal differs,sham,40,0.0,0.0,0.0
+ViT-g/14 with registers,scene differs,registers,0,0.01797520241896508,0.00976024800607796,0.02828396793019756
+ViT-g/14 with registers,scene differs,registers,4,0.017916154393719425,0.00965375396997693,0.028236239042131468
+ViT-g/14 with registers,scene differs,registers,8,0.01785811226969493,0.009639150699712492,0.02786466474044256
+ViT-g/14 with registers,scene differs,registers,12,0.017944583412834954,0.009752225734914653,0.02786109603122788
+ViT-g/14 with registers,scene differs,registers,16,0.018036063026233454,0.00973124698150608,0.028021824755811314
+ViT-g/14 with registers,scene differs,registers,20,0.01790538259532698,0.009780694374696773,0.027393170628978707
+ViT-g/14 with registers,scene differs,registers,24,0.017415999463806696,0.00954500998157043,0.02629007520364608
+ViT-g/14 with registers,scene differs,registers,28,0.015415076617897339,0.008180114623491408,0.02343098996370737
+ViT-g/14 with registers,scene differs,registers,32,0.00939731718413036,0.004012291645209544,0.014685172477961821
+ViT-g/14 with registers,scene differs,registers,36,0.0005354900684401717,-0.00195558938525746,0.0029316322305761623
+ViT-g/14 with registers,scene differs,registers,40,0.0,0.0,0.0
+ViT-g/14 with registers,scene differs,sham,0,0.013409733869291618,0.0005209243294152062,0.027573107714226254
+ViT-g/14 with registers,scene differs,sham,4,0.013340267826436965,0.00043204089210481484,0.027445310956339876
+ViT-g/14 with registers,scene differs,sham,8,0.013213256138161733,0.00044961629981800323,0.027173594212797653
+ViT-g/14 with registers,scene differs,sham,12,0.01316742754130182,0.00040118212025397755,0.027283803120869584
+ViT-g/14 with registers,scene differs,sham,16,0.013341543465421121,0.0007166590939290786,0.02745251924196903
+ViT-g/14 with registers,scene differs,sham,20,0.01322629936837804,0.000895763164667998,0.027266150714157247
+ViT-g/14 with registers,scene differs,sham,24,0.012667144051648418,0.0005161049036013128,0.026238330096455476
+ViT-g/14 with registers,scene differs,sham,28,0.010900437659243908,-0.0004770162996534327,0.023334480277838167
+ViT-g/14 with registers,scene differs,sham,32,0.006439390749938629,-0.0014625947654469673,0.014507570972774761
+ViT-g/14 with registers,scene differs,sham,36,0.00043872537324098776,-0.0033561788865925438,0.003797223896337523
+ViT-g/14 with registers,scene differs,sham,40,0.0,0.0,0.0
+ViT-g/14 with registers,animal differs,registers minus sham,0,0.0032000195319703334,-0.0036293430438105816,0.011669926839958066
+ViT-g/14 with registers,animal differs,registers minus sham,4,0.0032841185805744673,-0.003550724932752245,0.011734632096882412
+ViT-g/14 with registers,animal differs,registers minus sham,8,0.0034119422272929764,-0.003441323105820354,0.011875214884122727
+ViT-g/14 with registers,animal differs,registers minus sham,12,0.00342926851764139,-0.003340902538284585,0.011843496832676055
+ViT-g/14 with registers,animal differs,registers minus sham,16,0.003487849729117954,-0.003391723738563709,0.012120413805914675
+ViT-g/14 with registers,animal differs,registers minus sham,20,0.0035108319335955653,-0.003184415100487273,0.01199607552627394
+ViT-g/14 with registers,animal differs,registers minus sham,24,0.0033586371353315136,-0.003215891876035193,0.011427096871294697
+ViT-g/14 with registers,animal differs,registers minus sham,28,0.0030787867765842544,-0.0029899734254222416,0.010673160404478526
+ViT-g/14 with registers,animal differs,registers minus sham,32,0.0014771601345333933,-0.0030834767999817,0.0071773336726098985
+ViT-g/14 with registers,animal differs,registers minus sham,36,-0.00015294793877933957,-0.0017193119717435177,0.0014710031340670593
+ViT-g/14 with registers,animal differs,registers minus sham,40,0.0,0.0,0.0
+ViT-g/14 with registers,scene differs,registers minus sham,0,0.0045654685316716065,-0.009565879169752609,0.0205507922477595
+ViT-g/14 with registers,scene differs,registers minus sham,4,0.004575886673425474,-0.009330232965017629,0.02066521875967257
+ViT-g/14 with registers,scene differs,registers minus sham,8,0.0046448560899251335,-0.009274938757941742,0.02076098301316336
+ViT-g/14 with registers,scene differs,registers minus sham,12,0.004777155855654137,-0.008759197013537712,0.020680813925589212
+ViT-g/14 with registers,scene differs,registers minus sham,16,0.004694519549603631,-0.008943186558220493,0.020465158064367866
+ViT-g/14 with registers,scene differs,registers minus sham,20,0.0046790831758304645,-0.008287437599775759,0.019836787496017607
+ViT-g/14 with registers,scene differs,registers minus sham,24,0.004748855467947047,-0.007557870320796008,0.01922688836121856
+ViT-g/14 with registers,scene differs,registers minus sham,28,0.00451463898737573,-0.0069280666627138795,0.017975174971377524
+ViT-g/14 with registers,scene differs,registers minus sham,32,0.002957926490914558,-0.005309744287238796,0.01235510300133643
+ViT-g/14 with registers,scene differs,registers minus sham,36,9.676467740961469e-05,-0.003671692183693012,0.0035941235236538606
+ViT-g/14 with registers,scene differs,registers minus sham,40,0.0,0.0,0.0
+ViT-g/14 with registers,animal differs,final registers (control),0,0.7721149921417236,,
+ViT-g/14 with registers,animal differs,final registers (control),4,0.7721240520477295,,
+ViT-g/14 with registers,animal differs,final registers (control),8,0.772140622138977,,
+ViT-g/14 with registers,animal differs,final registers (control),12,0.7721596956253052,,
+ViT-g/14 with registers,animal differs,final registers (control),16,0.772162139415741,,
+ViT-g/14 with registers,animal differs,final registers (control),20,0.772131621837616,,
+ViT-g/14 with registers,animal differs,final registers (control),24,0.7720755934715271,,
+ViT-g/14 with registers,animal differs,final registers (control),28,0.7719590663909912,,
+ViT-g/14 with registers,animal differs,final registers (control),32,0.7725710272789001,,
+ViT-g/14 with registers,animal differs,final registers (control),36,0.777908205986023,,
+ViT-g/14 with registers,animal differs,final registers (control),40,1.0,,
+ViT-g/14 with registers,scene differs,final registers (control),0,0.7041259407997131,,
+ViT-g/14 with registers,scene differs,final registers (control),4,0.704138457775116,,
+ViT-g/14 with registers,scene differs,final registers (control),8,0.7041316628456116,,
+ViT-g/14 with registers,scene differs,final registers (control),12,0.7041526436805725,,
+ViT-g/14 with registers,scene differs,final registers (control),16,0.704156756401062,,
+ViT-g/14 with registers,scene differs,final registers (control),20,0.7041455507278442,,
+ViT-g/14 with registers,scene differs,final registers (control),24,0.7041319012641907,,
+ViT-g/14 with registers,scene differs,final registers (control),28,0.703942060470581,,
+ViT-g/14 with registers,scene differs,final registers (control),32,0.7033623456954956,,
+ViT-g/14 with registers,scene differs,final registers (control),36,0.7055778503417969,,
+ViT-g/14 with registers,scene differs,final registers (control),40,1.0,,
