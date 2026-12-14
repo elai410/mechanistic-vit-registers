@@ -18,6 +18,7 @@ except linear heads and probes on frozen features.
 | `gate.py` | Learns one gate per block and register on what CLS (or CLS and the patches) take from the registers, to find which reads the output needs. See "Learned read gates" below. |
 | `dream.py` | Changes the pixels of an image, within a small bound, so that its registers match another image's, and reads what CLS and the heads do. See "Steering the registers through the pixels" below. |
 | `figures.py` | Draws the paper's tables and figures from the saved results of any set of runs. |
+| `tex.py` | Writes a table as a LaTeX tabular; used by `figures.py`. |
 | `examples.py` | Draws example stimuli for the paper: a pair of each kind with its sham image and its matched image. No model is run. |
 | `test_sanity.py` | 52 invariants that must hold for any weights. Run it before trusting any number. |
 | `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py`, `test_tokens.py`, `test_gate.py`, `test_dream.py` | 35, 24, 32, 26, 21, 16, 15 and 12 checks, most on planted data, where the right answer is known. |
@@ -561,6 +562,12 @@ color comes with a mark of its own shape.
 Where a quantity has an interval printed by the run that measured it, the figures draw that
 interval. `interpret.py` resamples the sham image's identities as well for every quantity
 that involves the sham (differences and ratios), so those intervals are its own.
+
+Three tables are also written as LaTeX by `tex.py`: `table_registers.tex` (the register
+result in numbers), `table_preset_tests.tex` (the tests fixed in advance, from the results files) and, once the control runs exist, `table_matched.tex`. Each is a booktabs
+tabular without a caption, for `\input` in the paper. For a paper in the NeurIPS template,
+whose text block is 5.5 in wide, draw the figures with `--format pdf`: they then go in at
+`\linewidth` without scaling.
 
 `examples.py` draws example stimuli: for a pair of each kind, the image that is run, the
 paired image, the sham image and the matched image that the runs used for that pair.

@@ -29,8 +29,12 @@ Figures with every depth and every model, a page each (7.2 to 7.9 in wide):
     detail_heads           the same swaps read through the linear heads
 
 Tables:
-    table_baseline.md / .csv    the baseline: accuracy under each replacement, per model
-    table_used.md / .csv        each token group held at the donor's values from the first site on
+    table_registers.tex / .csv      the register result in numbers: paired image, sham and their difference, per model and kind of pair
+    table_matched.tex / .csv        the matched image against the paired image and the sham (needs the control runs)
+    table_preset_tests.tex / .csv   the tests that were fixed in advance: the largest fraction over the sites tokens are held from
+    table_baseline.md / .csv        the baseline: accuracy under each replacement, per model
+    table_used.md / .csv            each token group held at the donor's values from the first site on
+The .tex files are booktabs tabulars without caption, for \\input in a LaTeX paper.
 
 Next to every figure a .csv holds the values it shows.
 
@@ -55,6 +59,8 @@ import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import numpy as np
+
+from tex import write_tex
 
 # ---- one visual system for every figure -------------------------------------------------
 INK, INK2, GRID, AXIS, SURFACE = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#ffffff"
@@ -1055,6 +1061,58 @@ def fig_main_controls(controls: Dict, out: str):
     save(fig, out, "main_controls", rows_csv)
 
 
+def table_registers(runs: Dict, controls: Dict, out: str):
+    """The register result in numbers: the four registers held, from the first site on, at another image's values."""
+    runs = {k: R for k, R in runs.items() if k[1] and all(g in R["used"][s] for s in SWAPS for g in ("reg", "reg_sham"))}
+    if not runs:
+        return
+    span = lambda r, v="tf", lo="lo90", hi="hi90", sign="": f"{r[v]:{sign}.3f} [{r[lo]:{sign}.3f}, {r[hi]:{sign}.3f}]"
+    rows, matched = [], []
+    for key, R in runs.items():
+        for swap in SWAPS:
+            r, s = R["used"][swap]["reg"]["clamp"][0], R["used"][swap]["reg_sham"]["clamp"][0]
+            head = {"Model": f"ViT-{key[0]}/14", "Pairs": "animal" if swap == "swap_object" else "scene", "n": R["args"]["pairs"]}
+            row = {**head, "Paired image": span(r), "Verdict": r["verdict"], "Sham": span(s)}
+            if "tf_minus_sham" in r:
+                row["Paired minus sham"] = span(r, "tf_minus_sham", "minus_sham_lo90", "minus_sham_hi90", "+")
+            rows.append(row)
+            C = controls.get((key[0], STANDARD_BOX), {})
+            m = C.get("used_extras", {}).get(swap, {}).get("reg_matched")
+            if m:                                                        # the control run measured all three on the same pairs
+                matched.append({**head, "n": C["args"]["pairs"], "Paired image": span(C["used"][swap]["reg"]["clamp"][0]), "Matched image": span(m),
+                                "Matched minus paired": span(m, "tf_minus_donor_swap", "minus_donor_swap_lo90", "minus_donor_swap_hi90", "+"),
+                                "Matched minus sham": span(m, "tf_minus_sham", "minus_sham_lo90", "minus_sham_hi90", "+")})
+    note = "Registers held from the first site on at another image's values: transmitted fraction with 90% interval. n: pairs of images."
+    for name, table in (("table_registers", rows), ("table_matched", matched)):
+        if table:
+            write_csv(os.path.join(out, name + ".csv"), table)
+            write_tex(os.path.join(out, name + ".tex"), table, note=note)
+            print(f"wrote {os.path.join(out, name + '.tex')}")
+
+
+def table_preset_tests(runs: Dict, out: str):
+    """The tests fixed in advance: registers on animal pairs and on scene pairs, and the patches with identical pixels on animal pairs.
+
+    Each row is the site with the largest fraction when the tokens are held from that site on, with the interval and the
+    verdict that the run printed for that site. The last site is the output itself and is left out.
+    """
+    rows = []
+    for key, R in runs.items():
+        for group, swap in (("reg", "swap_object"), ("reg", "swap_scene"), ("pix_same", "swap_object")):
+            series = R["used"][swap].get(group, {}).get("clamp")
+            if not series:
+                continue
+            best = max(series[:-1] or series, key=lambda r: r["tf"])
+            rows.append({"Model": f"ViT-{key[0]}/14", "Registers": "with" if key[1] else "without",
+                         "Tokens held": "registers" if group == "reg" else "unchanged patches", "Pairs": "animal" if swap == "swap_object" else "scene",
+                         "Largest fraction": f"{best['tf']:.3f} [{best['lo90']:.3f}, {best['hi90']:.3f}]", "From site": best["site"], "Verdict": best["verdict"]})
+    if rows:
+        write_csv(os.path.join(out, "table_preset_tests.csv"), rows)
+        write_tex(os.path.join(out, "table_preset_tests.tex"), rows,
+                  note="The preset tests: tokens held at the paired image's values from a site on; the largest transmitted fraction over sites, with 90% interval.")
+        print(f"wrote {os.path.join(out, 'table_preset_tests.tex')}")
+
+
 def main():
     global W, FMT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1082,6 +1140,8 @@ def main():
     controls = {k: R for k, R in runs["control"].items() if all(s in R.get("used", {}) for s in SWAPS)}
     table_baseline(runs["baseline"], args.out)
     table_used(swept, args.out)
+    table_registers(swept, controls, args.out)
+    table_preset_tests(swept, args.out)
     fig_baseline(runs["baseline"], args.out)
     fig_main_registers(swept, controls, args.out)
     fig_main_two_kinds(swept, runs["probes"], args.out)
