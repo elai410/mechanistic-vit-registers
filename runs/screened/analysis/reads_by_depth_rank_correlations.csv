@@ -1,0 +1,10 @@
+size,depth steps,quantity,Spearman rho with the scene transfer owed to the step,p
+S,12,share of CLS attention on registers,-0.15,0.6331
+S,12,norm of the register term,0.64,0.0261
+S,12,norm of its image-specific part,0.84,0.0006
+B,12,share of CLS attention on registers,-0.06,0.8629
+B,12,norm of the register term,0.72,0.0082
+B,12,norm of its image-specific part,0.85,0.0005
+L,12,share of CLS attention on registers,-0.03,0.9141
+L,12,norm of the register term,0.83,0.0008
+L,12,norm of its image-specific part,0.97,0.0

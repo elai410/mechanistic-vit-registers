@@ -1,0 +1,19 @@
+pairs,quantity,difference,value,share of resamples at or below zero
+object,raw,B minus S,"+0.000 [-0.002, +0.002]",0.511
+object,raw,L minus S,"+0.003 [-0.001, +0.008]",0.096
+object,raw,L minus B,"+0.003 [-0.001, +0.009]",0.102
+object,sham,B minus S,"+0.000 [-0.005, +0.006]",0.465
+object,sham,L minus S,"+0.008 [-0.003, +0.018]",0.117
+object,sham,L minus B,"+0.007 [-0.003, +0.018]",0.133
+object,raw minus sham,B minus S,"-0.000 [-0.006, +0.006]",0.542
+object,raw minus sham,L minus S,"-0.004 [-0.015, +0.007]",0.729
+object,raw minus sham,L minus B,"-0.004 [-0.015, +0.008]",0.719
+scene,raw,B minus S,"+0.005 [-0.020, +0.032]",0.361
+scene,raw,L minus S,"+0.101 [+0.058, +0.159]",0.0
+scene,raw,L minus B,"+0.096 [+0.053, +0.153]",0.002
+scene,sham,B minus S,"+0.010 [-0.010, +0.034]",0.232
+scene,sham,L minus S,"+0.064 [+0.025, +0.117]",0.006
+scene,sham,L minus B,"+0.054 [+0.012, +0.109]",0.022
+scene,raw minus sham,B minus S,"-0.004 [-0.024, +0.017]",0.644
+scene,raw minus sham,L minus S,"+0.038 [-0.005, +0.083]",0.064
+scene,raw minus sham,L minus B,"+0.042 [-0.005, +0.089]",0.068
