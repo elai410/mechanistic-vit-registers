@@ -623,6 +623,11 @@ python paper/make_numbers.py runs/screened paper/
 
 The two files it writes, `numbers.tex` and `numbers.json`, are not stored here.
 
+Some sentences of the report name a count or an exception, for example which of the eight
+checkpoints is the one whose background patches are not called negligible, or which runs
+failed the built-in comparison of the fast route. The script checks each such sentence against
+the stored results and stops with a message if one no longer holds.
+
 ## Go or no-go after a run
 
 - Any failed invariant or a `sanity: FAIL` line: stop and fix. Nothing downstream is meaningful.

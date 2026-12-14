@@ -354,6 +354,88 @@ for r in table("patches_and_cls_with_without_registers.csv"):
         from_cell(f"same.with.{tag}.{r['size']}", r["with registers"]); from_cell(f"same.without.{tag}.{r['size']}", r["without registers"])
         from_cell(f"same.gap.{tag}.{r['size']}", r["with minus without"], sign=True)
         put(f"same.with.{tag}.{r['size']}.v", r["verdict with"]); put(f"same.without.{tag}.{r['size']}.v", r["verdict without"])
+        if tag == "animal":
+            for kind, cell in (("with", r["with registers"]), ("without", r["without registers"])):
+                put(f"same.{kind}.animal.{r['size']}.hi", f(parsed(cell)[2]))
+
+# The sentences of the text about these patches name counts and one exception; they are checked here so that
+# a change in the results stops this script instead of leaving a sentence that is no longer true.
+WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+both = [s for s in SIZES if f"same.without.animal.{s}" in V]
+if both:
+    verdicts = {(s, kind): V[f"same.{kind}.animal.{s}.v"] for s in both for kind in ("with", "without")}
+    other = [k for k, v in verdicts.items() if v != "negligible"]
+    assert other == [("L", "with")] and verdicts[("L", "with")] == "inconclusive", f"the text names ViT-L with registers as the one exception, found {other}"
+    put("same.animal.count", WORDS[len(verdicts)]); put("same.animal.nneg", WORDS[len(verdicts) - len(other)])
+    gaps = [parsed(r["with minus without"]) for r in table("patches_and_cls_with_without_registers.csv")
+            if r["pairs"] == "object" and r["quantity"].startswith("unchanged patches")]
+    put("same.gap.animal.bound", f(max(max(abs(g[1]), abs(g[2])) for g in gaps)))
+    put("same.gap.animal.lo", f(min(g[0] for g in gaps), sign=True)); put("same.gap.animal.hi", f(max(g[0] for g in gaps), sign=True))
+    below = [s for s in both if parsed(next(r["with minus without"] for r in table("patches_and_cls_with_without_registers.csv")
+                                            if r["size"] == s and r["pairs"] == "scene" and r["quantity"].startswith("unchanged patches")))[2] < 0]
+    assert below == [s for s in both if s != "g"], f"the text says the scene difference is below zero in the distilled models only, found {below}"
+    if all(probes[s] and probes_no[s] for s in both):                    # the text says where background positions hold the breed best
+        out = {(s, kind): P[s]["probes"]["breed"]["bg_common"][-1]["acc"] for s in both for kind, P in (("with", probes), ("without", probes_no))}
+        assert max(out, key=out.get) == ("g", "without"), f"the text names ViT-g without registers as the best background probe, found {max(out, key=out.get)}"
+
+# ---------------------------------------------------------------- the check of the fast route, and the reruns through both routes
+def sci(x):
+    """0.0492 -> 4.9e-2"""
+    mant, exp = f"{x:.1e}".split("e")
+    return f"{mant}e{int(exp)}"
+
+
+def fractions(x, path=()):
+    """Every transmitted fraction (estimates, not interval limits) in a results file, by its place in the file."""
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if isinstance(v, (dict, list)):
+                yield from fractions(v, path + (k,))
+            elif str(k).startswith("tf") and not str(k).endswith(("lo90", "hi90")) and isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
+                yield path + (k,), float(v)
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            yield from fractions(v, path + (i,))
+
+
+def result_file(folder):
+    names = [n for n in os.listdir(os.path.join(ROOT, folder)) if n.endswith("_results.json")] if os.path.isdir(os.path.join(ROOT, folder)) else []
+    return json.load(open(os.path.join(ROOT, folder, names[0]))) if names else None
+
+
+failed, route_gap = {}, {}
+for folder in sorted(os.listdir(ROOT)):
+    D = result_file(folder)
+    if D is None:
+        continue
+    if folder.startswith("routecheck"):
+        if folder.endswith("_fast") and result_file(folder[:-5] + "_full"):
+            a, b = dict(fractions(D)), dict(fractions(result_file(folder[:-5] + "_full")))
+            assert set(a) == set(b) and a, f"{folder}: the two routes do not report the same fractions"
+            route_gap[folder[len("routecheck_"):-5]] = max(abs(a[k] - b[k]) for k in a)
+    elif D.get("fast_route_ok") is False or (D.get("sanity_pass") is False and D.get("fast_route_max_abs_diff", 0.0) > 1e-3):
+        failed[folder] = D["fast_route_max_abs_diff"]
+if failed:
+    name = lambda folder: folder[len("pilot_"):] if folder.startswith("pilot_") else folder      # route checks of the pilot carry no script name
+    assert all(name(k) in route_gap for k in failed), f"a run failed the built-in comparison and has no route check: {sorted(failed)}"
+    assert max(route_gap.values()) <= 0.002, f"a route check disagrees: {route_gap}"
+    assert all("noreg" in k for k in failed), f"the text says all of these are models without registers: {sorted(failed)}"
+    small = {k: v for k, v in failed.items() if v < 1e-2}; wide = {k: v for k, v in failed.items() if v >= 1e-2}
+    put("check.n", WORDS[len(failed)]); put("check.small.n", WORDS[len(small)])
+    if small:
+        put("check.small.lo", sci(min(small.values()))); put("check.small.hi", sci(max(small.values())))
+    if wide:
+        assert list(wide) == ["pilot_G_noreg"], f"the text names the interchange run of ViT-g without registers, found {sorted(wide)}"
+        put("check.wide.g", sci(wide["pilot_G_noreg"]))
+    put("route.n", WORDS[len(route_gap)]); put("route.diff.max", sci(max(route_gap.values())))
+    G = J("routecheck_G_noreg_full", "pilot_results.json")
+    if G:
+        put("route.pairs", G["args"]["pairs"])
+        for swap, tag in (("swap_object", "animal"), ("swap_scene", "scene")):
+            est(f"route.full.same.{tag}.g", G["used"][swap]["pix_same"]["clamp"][0]); put(f"route.full.same.{tag}.g.v", G["used"][swap]["pix_same"]["clamp"][0]["verdict"])
+if noreg["g"]:
+    put("pairs.noreg.g", noreg["g"]["args"]["pairs"])
+    assert noreg["g"]["args"]["pairs"] == pilot["g"]["args"]["pairs"], "the text gives one number of pairs for ViT-g with and without registers"
 
 # ---------------------------------------------------------------- what CLS reads from the registers, by block
 for s in SIZES:
