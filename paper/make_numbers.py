@@ -176,6 +176,7 @@ for s in "SBL":
 
 # ---------------------------------------------------------------- the register result
 NAME = {"swap_object": "animal", "swap_scene": "scene"}
+REACH = []
 for s in SIZES:
     R = pilot[s]
     if not R:
@@ -189,6 +190,13 @@ for s in SIZES:
         put(f"moved.{tag}.{s}", f(r["tf_final_registers"], 2))
         best = max(R["used"][swap]["reg"]["clamp"][:-1], key=lambda e: e["tf"])
         est(f"reg.best.{tag}.{s}", best); put(f"reg.best.{tag}.{s}.site", best["site"]); put(f"reg.best.{tag}.{s}.v", best["verdict"])
+        # The note under the main table: the largest fraction over start sites differs from the one held from the first site
+        # by at most 0.001 and has the same verdict (registers on both kinds of pair, unchanged patches on animal pairs).
+        rows = [("registers", best, r)] + ([("unchanged patches", max(R["used"][swap]["pix_same"]["clamp"][:-1], key=lambda e: e["tf"]),
+                                             R["used"][swap]["pix_same"]["clamp"][0])] if tag == "animal" else [])
+        for what, top, first in rows:
+            assert abs(top["tf"] - first["tf"]) <= 0.001 and top["verdict"] == first["verdict"], \
+                f"the note under the main table no longer holds: {what}, {tag} pairs, ViT-{s}: {top['tf']:.4f} ({top['verdict']}) against {first['tf']:.4f} ({first['verdict']})"
         for head in ("species", "breed", "scene"):
             if f"tf_{head}" in r:
                 est(f"head.{head}.{tag}.{s}", r, f"tf_{head}", f"tf_{head}_lo90", f"tf_{head}_hi90")
@@ -208,6 +216,9 @@ for s in SIZES:
             est(f"matched.{tag}.{s}", m)
             est(f"mmp.{tag}.{s}", m, "tf_minus_donor_swap", "minus_donor_swap_lo90", "minus_donor_swap_hi90", sign=True)
             est(f"mms.{tag}.{s}", m, "tf_minus_sham", "minus_sham_lo90", "minus_sham_hi90", sign=True)
+            if tag == "scene" and s != "g":                              # the widest interval limit of the three distilled models
+                REACH.append(max(abs(m["minus_donor_swap_lo90"]), abs(m["minus_donor_swap_hi90"])))
+                put("mmp.scene.bound", f(max(REACH)))
         four = R["used_extras"][swap]["four_same_patches"]; est(f"four.{tag}.{s}", four)
         for g, short in (("cls", "cls"), ("pix_same", "same"), ("pix_diff", "diff")):
             est(f"{short}.{tag}.{s}", R["used"][swap][g]["clamp"][0]); put(f"{short}.{tag}.{s}.v", R["used"][swap][g]["clamp"][0]["verdict"])
