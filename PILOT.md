@@ -556,7 +556,8 @@ changes it) and use no type smaller than 7 pt.
 | --- | --- |
 | `main_baseline.png`, `table_baseline.md` | the baseline: change in accuracy from clean under each replacement of the registers, against the preset margin |
 | `main_registers.png` | what the registers pass on when they are held at the values of the paired image, of an unrelated image (sham), and of a matched image (from the control run at the standard size, or from the run itself where it holds that measurement) |
-| `main_two_kinds.png` | each register: its constant share, the scene it passes on alone, and the breed read from it one site before the last (a model without a probe run is drawn on the first two) |
+| `main_design.png` | a drawing of the design, with no data: the two kinds of image pair, the swap of one token group, and the transmitted fraction |
+| `main_two_kinds.png` | each register: its constant share and the breed read from it, both one recorded site before the last (the stream after the last block is read by no block), and the scene it passes on alone (a model without a probe run is drawn on the first two) |
 | `main_depth.png` | by block: the attention of CLS on the registers, the image-specific part of what it reads, and the scene transfer owed to that read, for the models whose registers pass on at least 0.05 of the scene in total |
 | `main_patches.png` | patches with identical pixels: the breed stored in background patches, and what such patches pass on, with and without registers |
 | `main_remove_replace.png` | breed accuracy when the register part of CLS's attention update is removed or replaced |

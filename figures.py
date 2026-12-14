@@ -12,6 +12,7 @@ table written by interpret.py (looked for in <folder>/analysis, then in analysis
 A figure is skipped when no run holds what it needs.
 
 Figures for the main text, 5.5 in wide (--width), smallest type 7 pt:
+    main_design            a drawing of the design: the two kinds of pair, the swap, the transmitted fraction
     main_baseline          accuracy under each replacement of the registers, as change from clean
     main_registers         what the registers pass on: the paired image, an unrelated one, a matched one
     main_two_kinds         each register: its constant share, the scene it passes on, the breed read from it
@@ -78,7 +79,7 @@ W = 5.5                    # width of the main-text figures in inches: the text 
 SMALL = 7.0                # the smallest type in points
 FMT = "png"                # file format of the figures (--format changes it)
 STANDARD_BOX = 0.62        # side of the animal's box as a share of the image side, in every main run
-NEARLY_CONSTANT = 0.85     # a register whose constant share at the last site is above this is drawn as nearly constant
+NEARLY_CONSTANT = 0.85     # a register whose constant share, one recorded site before the output, is above this is drawn as nearly constant
 # In a pair that differs in the animal, the patches that differ are the object's and the patches
 # that are identical show background. In a pair that differs in the scene it is the other way round.
 PATCH_ROLE = {"swap_object": {"pix_diff": "object", "pix_same": "background"},
@@ -838,7 +839,9 @@ def fig_main_two_kinds(pilot: Dict, probes: Dict, out: str):
             t = R["used_extras"]["swap_scene"][g]
             p = P["probes"]["breed"][g][-2] if P is not None and g in P["probes"]["breed"] else None
             rows.append({"model": model_label(key), "size": key[0], "register": int(g[3:]), "y": y,
-                         "constant_share_last_site": R["stored"][g][-1]["const_frac"],
+                         # The stream after the last block is read by no block, so the share is taken one recorded site earlier.
+                         "constant_share_before_last": R["stored"][g][-2]["const_frac"], "constant_share_site": R["stored"][g][-2]["site"],
+                         "constant_share_output": R["stored"][g][-1]["const_frac"],
                          "scene_tf_alone": t["tf"], "scene_tf_lo90": t["lo90"], "scene_tf_hi90": t["hi90"],
                          "breed_probe_before_last": p["acc"] if p else None, "breed_probe_lo90": p["lo90"] if p else None,
                          "breed_probe_hi90": p["hi90"] if p else None, "breed_probe_site": p["site"] if p else None,
@@ -846,7 +849,7 @@ def fig_main_two_kinds(pilot: Dict, probes: Dict, out: str):
             y += 1
         y += 0.8
     span = rows[-1]["y"]
-    specs = [("constant_share_last_site", None, "constant share", "at the last site", "share of the register", 1.0),
+    specs = [("constant_share_before_last", None, "constant share", "one site before the last", "share of the register", 1.0),
              ("scene_tf_alone", ("scene_tf_lo90", "scene_tf_hi90"), "scene passed on", "register swapped alone", "transmitted fraction", None)]
     probed = any(r["breed_probe_before_last"] is not None for r in rows)
     if probed:
@@ -860,7 +863,7 @@ def fig_main_two_kinds(pilot: Dict, probes: Dict, out: str):
         ax = place(left + j * (wide + mid), bottom, wide, tall)
         drawn = [r for r in rows if r[field] is not None]
         for r in drawn:
-            color, mark = (INK, "s") if r["constant_share_last_site"] > NEARLY_CONSTANT else (ORANGE, "o")
+            color, mark = (INK, "s") if r["constant_share_before_last"] > NEARLY_CONSTANT else (ORANGE, "o")
             if iv is None:                                               # a single number: a thin stem from zero
                 ax.plot([0, r[field]], [r["y"], r["y"]], color=AXIS, lw=0.9, zorder=2)
             estimate(ax, r["y"], r[field], r[iv[0]] if iv else None, r[iv[1]] if iv else None, color, mark, upright=False)
@@ -894,6 +897,91 @@ def fig_main_two_kinds(pilot: Dict, probes: Dict, out: str):
         labels.append("chance")
     left_legend(fig, handles, labels, left, ncol=2, note=training_note(keys) or None)
     save(fig, out, "main_two_kinds", [{k: v for k, v in r.items() if k != "y"} for r in rows])
+
+
+def fig_main_design(out: str):
+    """The design in one picture: the two kinds of image pair, the swap of one token group, and the transmitted fraction."""
+    from matplotlib.patches import Circle, FancyArrowPatch, Polygon, Rectangle
+    H = 2.42
+    fig = plt.figure(figsize=(W, H * W / 5.5))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, 5.5); ax.set_ylim(0, H); ax.axis("off"); ax.grid(False)
+    scene_x, scene_y, animal = "#fbe7a8", "#f2c14e", "#0a8f73"
+
+    def head(x, letter, text):
+        ax.text(x, H - 0.13, letter, fontsize=9, fontweight="bold", color=INK, ha="left", va="center")
+        ax.text(x + 0.16, H - 0.13, text, fontsize=8, color=INK, ha="left", va="center")
+
+    def image(x, y, scene, shape, side=0.56):
+        ax.add_patch(Rectangle((x, y), side, side, fc=scene_x if scene == "x" else scene_y, ec=AXIS, lw=0.6, zorder=2))
+        for i in range(1, 4):                                           # a coarse grid stands for the patches
+            ax.plot([x + i * side / 4, x + i * side / 4], [y, y + side], color=SURFACE, lw=0.5, zorder=3)
+            ax.plot([x, x + side], [y + i * side / 4, y + i * side / 4], color=SURFACE, lw=0.5, zorder=3)
+        cx, cy, r = x + side / 2, y + side / 2, side * 0.21
+        if shape == "a":
+            ax.add_patch(Circle((cx, cy), r, fc=animal, ec=SURFACE, lw=0.6, zorder=4))
+        else:
+            ax.add_patch(Polygon([(cx - r * 1.1, cy - r * 0.9), (cx + r * 1.1, cy - r * 0.9), (cx, cy + r * 1.05)], closed=True, fc=animal, ec=SURFACE, lw=0.6, zorder=4))
+
+    # a: the two kinds of pair
+    head(0.08, "a", "Two kinds of image pair")
+    ax.text(0.58, 2.03, "image that is run", fontsize=SMALL, color=INK2, ha="center", va="center")
+    ax.text(1.46, 2.03, "paired image", fontsize=SMALL, color=INK2, ha="center", va="center")
+    for y, shapes, scenes, name, what in ((1.36, "ab", "xx", "animal pair", "same scene, other animal"), (0.42, "aa", "xy", "scene pair", "same animal, other scene")):
+        image(0.30, y, scenes[0], shapes[0]); image(1.18, y, scenes[1], shapes[1])
+        ax.annotate("", xy=(1.14, y + 0.28), xytext=(0.90, y + 0.28), arrowprops=dict(arrowstyle="<->", color=INK2, lw=0.8, shrinkA=0, shrinkB=0))
+        ax.text(1.02, y - 0.11, name, fontsize=SMALL, color=INK, ha="center", va="center")
+        ax.text(1.02, y - 0.25, what, fontsize=SMALL, color=INK2, ha="center", va="center")
+
+    # b: the swap of one token group
+    head(2.02, "b", "Swap one token group")
+    size, gap = 0.125, 0.026
+    colors = [BLUE] + [ORANGE] * 4 + [GREEN] * 2 + [YELLOW] * 3
+
+    def tokens(x, y):
+        xs = []
+        for i, c in enumerate(colors):
+            xi = x + i * (size + gap) + (0.05 if i >= 1 else 0) + (0.05 if i >= 5 else 0)
+            ax.add_patch(Rectangle((xi, y), size, size, fc=c, ec=SURFACE, lw=0.5, zorder=3)); xs.append(xi + size / 2)
+        ax.text(xs[-1] + 0.11, y + size / 2, "...", fontsize=8, color=INK2, ha="left", va="center")
+        return xs
+
+    top, bottom = 1.70, 1.04
+    xr = tokens(2.12, top); tokens(2.12, bottom)
+    ax.text(2.12, top + size + 0.11, "image that is run", fontsize=SMALL, color=INK2, ha="left", va="center")
+    ax.text(2.12, bottom - 0.12, "paired image", fontsize=SMALL, color=INK2, ha="left", va="center")
+    mid = (xr[1] + xr[4]) / 2
+    for y in (top, bottom):
+        ax.add_patch(Rectangle((xr[1] - size / 2 - 0.02, y - 0.02), xr[4] - xr[1] + size + 0.04, size + 0.04, fc="none", ec=ORANGE, lw=0.9, zorder=4))
+    ax.add_patch(FancyArrowPatch((mid, bottom + size + 0.03), (mid, top - 0.03), arrowstyle="-|>", mutation_scale=8, color=ORANGE, lw=1.2, zorder=5))
+    ax.text(mid + 0.13, (top + bottom + size) / 2, "copied in at the input of\nevery block from a site on", fontsize=SMALL, color=INK, ha="left", va="center", linespacing=1.25)
+    for i, (c, label) in enumerate(((BLUE, "CLS"), (ORANGE, "registers"), (GREEN, "animal patches"), (YELLOW, "scene patches"))):
+        x0, y0 = 2.12 + (i % 2) * 0.93, 0.62 - (i // 2) * 0.17
+        ax.add_patch(Rectangle((x0, y0 - 0.045), 0.09, 0.09, fc=c, ec="none", zorder=3))
+        ax.text(x0 + 0.13, y0, label, fontsize=SMALL, color=INK, ha="left", va="center")
+    ax.text(2.12, 0.20, "Read-out: CLS after the last block", fontsize=SMALL, color=INK2, ha="left", va="center")
+
+    # c: the transmitted fraction
+    head(4.02, "c", "Transmitted fraction")
+    zr, zd, zs = (4.36, 1.10), (5.30, 1.10), (4.62, 1.62)
+    ax.plot([zr[0], zd[0]], [zr[1], zd[1]], color=AXIS, lw=1.2, zorder=2)
+    ax.plot([zs[0], zs[0]], [zr[1], zs[1]], color=INK2, lw=0.9, ls=(0, (2, 2)), zorder=2)
+    ax.plot([zr[0], zs[0]], [zr[1], zr[1]], color=ORANGE, lw=3.0, solid_capstyle="butt", zorder=3)
+    ax.add_patch(FancyArrowPatch(zr, zs, arrowstyle="-|>", mutation_scale=7, color=INK, lw=0.9, shrinkA=3, shrinkB=3, zorder=4))
+    for (x, y), c in ((zr, INK), (zd, INK), (zs, ORANGE)):
+        ax.plot([x], [y], "o", ms=5, mfc=c, mec=SURFACE, mew=0.8, zorder=5)
+    ax.text(zs[0] + 0.08, zs[1] + 0.03, "after the swap", fontsize=SMALL, color=INK, ha="left", va="center")
+    ax.text(zs[0] + 0.07, (zr[1] + zs[1]) / 2 + 0.02, "off the axis", fontsize=SMALL, color=INK2, ha="left", va="center")
+    ax.text(zr[0], zr[1] - 0.20, "image that\nis run", fontsize=SMALL, color=INK, ha="center", va="center", linespacing=1.2)
+    ax.text(zd[0] + 0.14, zd[1] - 0.20, "paired\nimage", fontsize=SMALL, color=INK, ha="right", va="center", linespacing=1.2)
+    ax.text((zr[0] + zs[0]) / 2, zr[1] + 0.10, "a", fontsize=SMALL, fontstyle="italic", color=ORANGE, ha="center", va="center")
+    ax.annotate("", xy=(zd[0], 0.62), xytext=(zr[0], 0.62), arrowprops=dict(arrowstyle="<->", color=INK2, lw=0.8, shrinkA=0, shrinkB=0))
+    ax.text((zr[0] + zd[0]) / 2, 0.53, "d", fontsize=SMALL, fontstyle="italic", color=INK2, ha="center", va="center")
+    ax.text((zr[0] + zd[0]) / 2, 0.27, "transmitted fraction\n= a / d", fontsize=SMALL, color=INK, ha="center", va="center", linespacing=1.25)
+    for x in (1.92, 3.94):                                             # thin rules between the panels
+        ax.plot([x, x], [0.10, H - 0.28], color=GRID, lw=0.8, zorder=1)
+    save(fig, out, "main_design", [{"panel": "a", "shows": "the two kinds of image pair"}, {"panel": "b", "shows": "the swap of one token group"},
+                                   {"panel": "c", "shows": "the transmitted fraction"}])
 
 
 DEPTH_ROWS = [("share of CLS attention on registers", "share of the attention of CLS that goes to the registers", "bar"),
@@ -1195,6 +1283,7 @@ def main():
     table_used(swept, args.out)
     table_registers(swept, controls, args.out)
     table_preset_tests(swept, args.out)
+    fig_main_design(args.out)
     fig_baseline(runs["baseline"], args.out)
     fig_main_registers(swept, controls, args.out)
     fig_main_two_kinds(swept, runs["probes"], args.out)
