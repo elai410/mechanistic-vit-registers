@@ -493,6 +493,27 @@ equals the model's own). An optimized image shows what can drive the registers, 
 the model uses on natural images, so this supplements the swap experiments and cannot
 replace them. `dream_examples.png` shows clean and perturbed images side by side.
 
+## Controls for the register result
+
+Two controls, both run by `cluster/controls_cell.py`, which runs the pilot for the models with registers.
+
+**Matched source.** Every pilot run now adds one condition to the extras: the registers are held from the
+first site on at the values of a matched image. On scene pairs (one animal, two plates) the matched image
+shows another animal, of the other species, on the donor's plate. On object pairs (two animals, one plate)
+it shows the donor's animal on a plate from another scene category. The results file gives the row
+`used_extras/<pairs>/reg_matched` with its interval and its differences from the donor swap and from the
+sham on the same pairs. If register content follows the scene and not the animal, the first equals the
+donor swap and the second is negligible. `--matched-self-test` uses the donor image itself as the matched
+image, and the row must then equal the donor swap exactly.
+
+**Size of the animal.** `--box-frac` sets the longer side of the animal's box as a share of the canvas
+(standard 0.62). The choice of cutouts never depends on it, so the same animals with the same sheet numbers
+are used at every size and the same `--drop-fg` list applies. The scene head's training composites are
+drawn at the same size. Up to 0.875 the outer ring of patches is background for every animal.
+
+`interpret.py` reads the standard runs in `runs/screened`. The control runs are written to
+`runs/control_box<size>_<model>_reg`.
+
 ## Figures
 
 `figures.py` reads the results files and draws everything again from the saved numbers.

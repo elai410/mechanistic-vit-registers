@@ -22,6 +22,7 @@ import numpy as np
 import torch
 from PIL import Image, ImageFilter
 
+STANDARD_BOX_FRAC = 0.62     # the animal's box, longer side, as a share of the canvas in the standard image set
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
@@ -67,7 +68,7 @@ def prepare_foreground(
     image: Image.Image,
     mask: np.ndarray,
     canvas: int = 224,
-    box_frac: float = 0.62,
+    box_frac: float = STANDARD_BOX_FRAC,
     feather: float = 1.0,
 ) -> Optional[Tuple[np.ndarray, np.ndarray]]:
     """Cut the object out and place it, centered and rescaled, on an empty canvas.
@@ -226,6 +227,24 @@ class FBX:
             b_don[i] = rng.choice(pool)
         return {"f_rec": f, "b_rec": b_rec, "f_don": f.copy(), "b_don": b_don}
 
+    def matched_sources(self, pr: Dict[str, np.ndarray], differs_in: str, seed: int = 0) -> Dict[str, np.ndarray]:
+        """For every pair, a third image that shares with the donor the one thing the pair
+        differs in, and differs from both images of the pair in the thing they share.
+
+        differs_in "bg" (scene pairs: one animal, two plates): another animal, of the other
+        species, on the donor's plate. differs_in "fg" (object pairs: two animals, one plate):
+        the donor's animal on a plate from another scene category than the pair's plate.
+        Returns {"f": animal index, "b": plate index} per pair.
+        """
+        assert differs_in in ("fg", "bg")
+        rng = np.random.default_rng(seed)
+        if differs_in == "bg":
+            f = np.array([rng.choice(np.nonzero(self.species != self.species[a])[0]) for a in pr["f_rec"]], dtype=np.int64)
+            return {"f": f, "b": np.asarray(pr["b_don"]).copy()}
+        pools = [np.nonzero(self.scene != self.scene[p])[0] if len(set(self.scene.tolist())) > 1 else np.nonzero(np.arange(self.B) != p)[0] for p in pr["b_rec"]]
+        b = np.array([rng.choice(pool) for pool in pools], dtype=np.int64)
+        return {"f": np.asarray(pr["f_don"]).copy(), "b": b}
+
     def pairs_delta_both(self, n: int, seed: int = 0) -> Dict[str, np.ndarray]:
         """Pairs that differ in both the animal (other species) and the background."""
         p = self.pairs_delta_fg(n, seed=seed)
@@ -279,12 +298,18 @@ def load_pet_foregrounds(
     min_area: float = 0.08,
     max_area: float = 0.45,
     download: bool = True,
+    box_frac: float = STANDARD_BOX_FRAC,
 ) -> List[Foreground]:
     """Animal cutouts from Oxford-IIIT Pet, ``per_breed`` per breed, quality filtered.
 
     A cutout is kept if the solid mask covers between min_area and max_area of the canvas
     and its largest connected component holds at least 90% of the mask.
     Trimap values: 1 = pet, 2 = background, 3 = undecided border. Only 1 counts as pet.
+
+    box_frac sets how large the animal is drawn (the longer side of its box as a share of the
+    canvas). The choice of cutouts never depends on it: every cutout is judged at the standard
+    size and then drawn at the requested one, so the same animals, in the same order and with
+    the same sheet numbers, are used at every size.
     """
     from scipy import ndimage
     from torchvision.datasets import OxfordIIITPet
@@ -315,6 +340,8 @@ def load_pet_foregrounds(
         area = float((alpha > 0.5).mean())
         if not (min_area <= area <= max_area):
             continue
+        if box_frac != STANDARD_BOX_FRAC:
+            rgb, alpha = prepare_foreground(image, mask, canvas=canvas, box_frac=box_frac)
         out.append(Foreground(rgb=rgb, alpha=alpha, species=int(species), breed=int(breed), uid=ds._images[idx].stem))
         kept[breed] = kept.get(breed, 0) + 1
         if len(kept) == n_breeds and all(v >= per_breed for v in kept.values()):
@@ -417,6 +444,7 @@ def load_test_set(
     drop_bg: Sequence[int] = (),
     seed: int = 0,
     device: str = "cpu",
+    box_frac: float = STANDARD_BOX_FRAC,
 ) -> Tuple["FBX", Dict[str, list]]:
     """The test grid: test-split cutouts on the screened plates.
 
@@ -424,7 +452,7 @@ def load_test_set(
     a small record: the file names of every candidate plate, dropped or not (so a training
     set can avoid them), and the sheet numbers of the plates and cutouts that were kept.
     """
-    fgs = load_pet_foregrounds(root, split="test", per_breed=fg_per_breed, seed=seed)
+    fgs = load_pet_foregrounds(root, split="test", per_breed=fg_per_breed, seed=seed, box_frac=box_frac)
     if bg_dir:
         bg_rgb, bg_scene, bg_uid = load_folder_backgrounds(bg_dir, per_scene=bg_per_scene, seed=seed)
     else:
@@ -444,6 +472,7 @@ def load_training_set(
     bg_dir: Optional[str] = None,
     seed: int = 0,
     device: str = "cpu",
+    box_frac: float = STANDARD_BOX_FRAC,
 ) -> Tuple["FBX", np.ndarray, np.ndarray]:
     """Composites for fitting heads and probes. They share no animal and no plate with the test grid.
 
@@ -454,7 +483,7 @@ def load_training_set(
 
     Returns (data, f, b): the training images are data.images(f, b).
     """
-    fgs = load_pet_foregrounds(root, split="trainval", per_breed=per_breed, seed=seed + 1000)
+    fgs = load_pet_foregrounds(root, split="trainval", per_breed=per_breed, seed=seed + 1000, box_frac=box_frac)
     if bg_dir:
         bg_rgb, bg_scene, bg_uid = load_folder_backgrounds(bg_dir, per_scene=per_scene, seed=seed + 1000, exclude=test_bg_uid)
     else:

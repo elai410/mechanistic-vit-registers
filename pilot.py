@@ -48,7 +48,7 @@ import torch
 
 from baseline import Heads, LinearHead, PetPhotos
 from fbx import (
-    FBX, DEFAULT_SCENES, load_folder_backgrounds, load_pet_foregrounds, load_places_backgrounds,
+    FBX, DEFAULT_SCENES, STANDARD_BOX_FRAC, load_folder_backgrounds, load_pet_foregrounds, load_places_backgrounds,
     load_training_set, save_labeled_sheet, synthetic_fbx,
 )
 from regpatch import (
@@ -84,6 +84,8 @@ def get_args():
     ap.add_argument("--train-bg-per-scene", type=int, default=10, help="scene head: training plates per scene category (never the test plates)")
     ap.add_argument("--train-plates-per-animal", type=int, default=12, help="scene head: training plates each training cutout is pasted on")
     ap.add_argument("--full-run", action="store_true", help="run the whole model again for every swap (slow; for cross-checking the fast route)")
+    ap.add_argument("--box-frac", type=float, default=STANDARD_BOX_FRAC, help="size of the animal: longer side of its box as a share of the canvas. The same animals are used at every size")
+    ap.add_argument("--matched-self-test", action="store_true", help="test only: use the donor image itself as the matched source; its row must then equal the donor swap")
     return ap.parse_args()
 
 
@@ -116,7 +118,7 @@ def main():
         data = synthetic_fbx(F=8, B=6, seed=args.seed, device=device)
         args.pairs, args.batch = min(args.pairs, 8), min(args.batch, 8)
     else:
-        fgs = load_pet_foregrounds(args.data, split="test", per_breed=args.fg_per_breed, seed=args.seed)
+        fgs = load_pet_foregrounds(args.data, split="test", per_breed=args.fg_per_breed, seed=args.seed, box_frac=args.box_frac)
         if args.bg_dir:
             bg_rgb, bg_scene, bg_uid = load_folder_backgrounds(args.bg_dir, per_scene=args.bg_per_scene, seed=args.seed)
         else:
@@ -294,7 +296,8 @@ def main():
                 R["scene_head"] = {"fitted_on": "the synthetic grid itself (smoke test)"}
             else:
                 tr, tr_f, tr_b = load_training_set(args.data, bg_uid, per_breed=args.train_per_breed, per_scene=args.train_bg_per_scene,
-                                                   plates_per_animal=args.train_plates_per_animal, bg_dir=args.bg_dir, seed=args.seed, device=device)
+                                                   plates_per_animal=args.train_plates_per_animal, bg_dir=args.bg_dir, seed=args.seed, device=device,
+                                                   box_frac=args.box_frac)
                 z_tr = torch.zeros(len(tr_f), D)
                 for sl in batched(len(tr_f), 2 * args.batch):
                     z_tr[sl] = ic.cls(fwd(model.forward_features, tr.images(tr_f[sl], tr_b[sl]))).float().cpu()
@@ -353,6 +356,20 @@ def main():
         sham = data.pairs_delta_both(args.pairs, seed=args.seed + 3)
         # The sham image brings its own animal and plate, so its rows resample those too.
         ids_sham = ids + [("fg", sham["f_don"]), ("bg", sham["b_don"])]
+        # Matched source: an image that shares with the donor the one thing the pair differs in, and
+        # differs from both images of the pair in the thing they share. On scene pairs that is another
+        # animal on the donor's plate, on object pairs the donor's animal on another plate. If register
+        # content follows the scene and not the animal, registers from the first transmit as much as the
+        # donor's own, and registers from the second transmit nothing.
+        matched = data.matched_sources(pr, "fg" if dname == "swap_object" else "bg", seed=args.seed + 5)
+        if args.matched_self_test:
+            matched = {"f": np.asarray(pr["f_don"]).copy(), "b": np.asarray(pr["b_don"]).copy()}
+        elif dname == "swap_scene":
+            assert (matched["b"] == pr["b_don"]).all() and (data.species[matched["f"]] != data.species[pr["f_rec"]]).all()
+        else:
+            assert (matched["f"] == pr["f_don"]).all() and (matched["b"] != pr["b_rec"]).all()
+        # The matched image adds one identity that the pair does not already have: its animal on scene pairs, its plate on object pairs.
+        ids_matched = ids if args.matched_self_test else ids + ([("fg", matched["f"])] if dname == "swap_scene" else [("bg", matched["b"])])
         keys = ["num", "den", "off", "num_reg", "den_reg", "num_ext", "den_ext"] + [f"{q}_{k}" for k in hk for q in ("num", "den", "pred")]
         acc = {(g, mode, s): {k: [] for k in keys} for g in groups for mode in ("single", "clamp") for s in sites}
         ref = {f"{w}_{k}": [] for w in ("rec", "don") for k in hk}     # what the heads say about the clean images
@@ -369,6 +386,8 @@ def main():
             four[r, idx[torch.randperm(len(idx), generator=g4)[:4]]] = True
         assert not (four & ~same).any() and int(four.sum(1).max()) <= 4      # a subset of the pixel-identical group, four at most
         extras["four_same_patches"] = (dict(patches=four), "donor")
+        if lay.n_reg:
+            extras["reg_matched"] = (dict(reg=True), "matched")
         acc_x = {name: {k: [] for k in keys} for name in extras}
 
         def reg_out(tokens):
@@ -385,7 +404,8 @@ def main():
             xr = data.images(pr["f_rec"][sl], pr["b_rec"][sl])
             xd = data.images(pr["f_don"][sl], pr["b_don"][sl])
             xs = data.images(sham["f_don"][sl], sham["b_don"][sl])
-            st_r = st_d = st_s = None                                # release the previous batch before recording this one
+            xm = data.images(matched["f"][sl], matched["b"][sl])
+            st_r = st_d = st_s = st_m = None                         # release the previous batch before recording this one
             if fast:
                 # One clean pass per image records everything the swaps below need: the recipients'
                 # stream at each site that is tested, and the donors' at every site (a clamp copies
@@ -394,6 +414,7 @@ def main():
                 st_d, tok_d = fwd(ic.collect, xd, all_sites, return_tokens=True)
                 if lay.n_reg:
                     st_s = fwd(ic.collect, xs, all_sites)
+                    st_m = fwd(ic.collect, xm, all_sites)
             else:
                 clean = fwd(ic.run, xr, xd)
                 tok_r, tok_d = clean["rec"], clean["don"]
@@ -405,11 +426,12 @@ def main():
             for k in hk:
                 ref[f"rec_{k}"].append(h_r[k][1].cpu()); ref[f"don_{k}"].append(h_d[k][1].cpu())
 
-            def swap(s, plan, from_sham=False):
-                """Final tokens of the recipients after the plan, which touches no site before s."""
+            def swap(s, plan, source="donor"):
+                """Final tokens of the recipients after the plan, which touches no site before s.
+                source names the image the swapped-in tokens come from: the donor, the sham or the matched image."""
                 if fast:
-                    return fwd(ic.run_from, s, st_r[s], plan, st_s if from_sham else st_d)
-                return fwd(ic.run, xr, xs if from_sham else xd, plan)["rec"]
+                    return fwd(ic.run_from, s, st_r[s], plan, {"donor": st_d, "sham": st_s, "matched": st_m}[source])
+                return fwd(ic.run, xr, {"donor": xd, "sham": xs, "matched": xm}[source], plan)["rec"]
 
             def record(a, tok_i):
                 """Append every read-out of one edited run to the lists in a."""
@@ -438,13 +460,13 @@ def main():
                         # from s onward. Site L (the output) is left alone, otherwise clamping CLS
                         # would overwrite the answer itself. At s = L both modes coincide.
                         plan = single_site(s, mask) if (mode == "single" or s == L) else clamp(range(s, L), mask)
-                        record(acc[(g, mode, s)], swap(s, plan, from_sham=g == "reg_sham"))
+                        record(acc[(g, mode, s)], swap(s, plan, source="sham" if g == "reg_sham" else "donor"))
             for name, (spec, source) in extras.items():
                 kw = {k: (v[sl] if torch.is_tensor(v) else v) for k, v in spec.items()}
                 plan = clamp(range(sites[0], L), token_mask(lay, nb, **kw))
-                record(acc_x[name], swap(sites[0], plan, from_sham=source == "sham"))
+                record(acc_x[name], swap(sites[0], plan, source=source))
             print(f"  {dname}: {sl.stop} of {args.pairs} pairs done ({(time.time() - t_start) / 60:.1f} min since the start)", flush=True)
-        st_r = st_d = st_s = None
+        st_r = st_d = st_s = st_m = None
         used[dname] = {}
         cat = lambda a, k: torch.cat(a[k]).numpy()
         if hk:
@@ -455,10 +477,10 @@ def main():
                 cl[f"{NAMES[k]}_acc"] = float((clean_rec[k] == truth[k]).mean())
                 cl[f"{NAMES[k]}_as_donor"] = float((clean_rec[k] == clean_don[k]).mean())
 
-        def make_row(a, s, a_sham=None, from_sham=False):
+        def make_row(a, s, a_sham=None, from_sham=False, ids_row=None):
             """One line of results from the per-pair lists in a. a_sham holds the same swap with the sham image."""
             num, den, off = cat(a, "num"), cat(a, "den"), cat(a, "off")
-            ids_row = ids_sham if from_sham else ids
+            ids_row = ids_row if ids_row is not None else (ids_sham if from_sham else ids)
             ci = pigeonhole_bootstrap(num, den, ids_row, n_boot=args.boot, level=0.90, seed=args.seed)
             row = {"site": s, "tf": ci["estimate"], "lo90": ci["lo"], "hi90": ci["hi"], "off": float(off.mean()),
                    "verdict": equivalence(ci["lo"], ci["hi"], 0.02, used=0.05)}
@@ -488,13 +510,24 @@ def main():
         ex = R.setdefault("used_extras", {}).setdefault(dname, {})
         for name, (_, source) in extras.items():
             partner = acc_x.get(f"{name}_sham") if source == "donor" else None
-            ex[name] = make_row(acc_x[name], sites[0], a_sham=partner, from_sham=source == "sham")
+            ex[name] = make_row(acc_x[name], sites[0], a_sham=partner, from_sham=source == "sham", ids_row=ids_matched if source == "matched" else None)
             arrays[f"{dname}/extras/{name}/num"] = cat(acc_x[name], "num")
             for k in hk:
                 arrays[f"{dname}/extras/{name}/num_{NAMES[k]}"] = cat(acc_x[name], f"num_{k}")
         for k in ("f_rec", "b_rec", "f_don", "b_don"):
             arrays[f"{dname}/{k}"] = np.asarray(pr[k])
         arrays[f"{dname}/f_sham"], arrays[f"{dname}/b_sham"] = np.asarray(sham["f_don"]), np.asarray(sham["b_don"])
+        arrays[f"{dname}/f_matched"], arrays[f"{dname}/b_matched"] = np.asarray(matched["f"]), np.asarray(matched["b"])
+        if lay.n_reg:
+            # The matched source beside the donor swap and the sham, all with the registers held from the
+            # first site on and on the same pairs, with intervals for the two differences.
+            mrow, den_all = ex["reg_matched"], cat(acc_x["reg_matched"], "den")
+            n_m, n_d, n_s = cat(acc_x["reg_matched"], "num"), cat(acc[("reg", "clamp", sites[0])], "num"), cat(acc[("reg_sham", "clamp", sites[0])], "num")
+            d1 = pigeonhole_bootstrap(n_m - n_d, den_all, ids_matched, n_boot=args.boot, level=0.90, seed=args.seed)
+            d2 = pigeonhole_bootstrap(n_m - n_s, den_all, ids_matched + [("fg", sham["f_don"]), ("bg", sham["b_don"])], n_boot=args.boot, level=0.90, seed=args.seed)
+            mrow["source"] = ("another animal, of the other species, on the donor's plate" if dname == "swap_scene" else "the donor's animal on a plate from another scene category")
+            mrow["tf_minus_donor_swap"], mrow["minus_donor_swap_lo90"], mrow["minus_donor_swap_hi90"] = d1["estimate"], d1["lo"], d1["hi"]
+            mrow["tf_minus_sham"], mrow["minus_sham_lo90"], mrow["minus_sham_hi90"] = d2["estimate"], d2["lo"], d2["hi"]
         arrays[f"{dname}/den"] = cat(acc[("cls", "single", sites[0])], "den")           # the same for every group, mode and site
         if lay.n_reg:
             arrays[f"{dname}/den_final_registers"] = cat(acc[("reg", "single", sites[0])], "den_reg")
@@ -533,6 +566,11 @@ def main():
             print(f"  each register alone, held from site {sites[0]} on: transmitted fraction, and minus its sham with 90% interval")
             print("   " + "  ".join(f"reg{i}: {ex[f'reg{i}']['tf']:.3f} ({ex[f'reg{i}']['tf_minus_sham']:+.3f} [{ex[f'reg{i}']['minus_sham_lo90']:+.3f}, "
                                     f"{ex[f'reg{i}']['minus_sham_hi90']:+.3f}])" for i in range(lay.n_reg)))
+        if lay.n_reg:
+            m, d0, s0 = ex["reg_matched"], used[dname]["reg"]["clamp"][0], used[dname]["reg_sham"]["clamp"][0]
+            print(f"  registers from a matched source ({m['source']}), held from site {sites[0]} on: {m['tf']:.3f} [{m['lo90']:.3f}, {m['hi90']:.3f}]")
+            print(f"   beside the donor swap {d0['tf']:.3f} and the sham {s0['tf']:.3f}. Matched minus donor swap {m['tf_minus_donor_swap']:+.3f} "
+                  f"[{m['minus_donor_swap_lo90']:+.3f}, {m['minus_donor_swap_hi90']:+.3f}], matched minus sham {m['tf_minus_sham']:+.3f} [{m['minus_sham_lo90']:+.3f}, {m['minus_sham_hi90']:+.3f}]")
         four_row = ex["four_same_patches"]
         print(f"  four patches drawn from the pixel-identical group, held from site {sites[0]} on: {four_row['tf']:.3f} "
               f"[{four_row['lo90']:.3f}, {four_row['hi90']:.3f}]" + ("  (the four registers: "
