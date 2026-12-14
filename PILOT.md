@@ -230,6 +230,9 @@ maintenance window does not start.
   300 pairs and every fourth site. On an RTX A5000 the four took 48, 24, 70 and 29 minutes. The
   first run downloads about 4.5 GB of weights, and so does the last. Results are packed into
   `~/runs_G_results.zip` and `~/runs_G_arrays.zip`.
+- `cluster/giant_probes_cell.py` is optional too. It runs the linear probes for ViT-g/14 with and
+  without registers at every third site, which includes the last two, and packs them into
+  `~/runs_G_probes.zip`. It has not been run on the cluster.
 
 The printed output of every step is also kept in `runs/logs/`.
 
