@@ -66,6 +66,11 @@ def parsed(cell):
     return tuple(float(x) for x in m.groups()) if m else None
 
 
+def at(entries, site):
+    """The entry of a by-site list at one site."""
+    return next(e for e in entries if e["site"] == site)
+
+
 def from_cell(key, cell, nd=3, sign=False):
     p = parsed(cell)
     if p:
@@ -258,11 +263,12 @@ for s in SIZES:
         put(f"r.animalshare.pre.{s}.{k}", f(g[-2]["fg"], 2)); put(f"r.animalshare.out.{s}.{k}", f(g[-1]["fg"], 2)); put(f"r.sceneshare.pre.{s}.{k}", f(g[-2]["bg"], 2))
         if probes[s]:
             for task in ("breed", "scene"):
-                e = probes[s]["probes"][task][f"reg{k}"]
-                put(f"r.{task}.pre.{s}.{k}", f(e[-2]["acc"], 2)); put(f"r.{task}.out.{s}.{k}", f(e[-1]["acc"], 2)); put(f"r.{task}.ctrl.{s}.{k}", f(e[-2]["control"], 2))
+                e = probes[s]["probes"][task][f"reg{k}"]; e_pre = at(e, g[-2]["site"])        # the probe at the site of the constant share
+                put(f"r.{task}.pre.{s}.{k}", f(e_pre["acc"], 2)); put(f"r.{task}.out.{s}.{k}", f(e[-1]["acc"], 2)); put(f"r.{task}.ctrl.{s}.{k}", f(e_pre["control"], 2))
     cs = [st[f"reg{k}"][-2]["const_frac"] for k in range(4)]
     put(f"r.nconst.{s}", sum(c > 0.85 for c in cs)); put(f"r.constmin.{s}", f(min(min(e["const_frac"] for e in st[f"reg{k}"][1:]) for k in range(4))))
     put(f"r.animal.max.{s}", f(max(R["used_extras"]["swap_object"][f"reg{k}"]["tf"] for k in range(4))))
+    put(f"r.scene.max.{s}", f(max(R["used_extras"]["swap_scene"][f"reg{k}"]["tf"] for k in range(4))))
     put(f"r.energy.max.{s}", f(100 * max(st[f"reg{k}"][-2]["mean_energy"] for k in range(4)) / tot, 0))
     e = np.array([st[f"reg{k}"][-1]["mean_energy"] for k in range(4)]); c = np.array([st[f"reg{k}"][-1]["const_frac"] for k in range(4)])
     put(f"r.specific.energy.{s}", f(1 - (c * e).sum() / e.sum(), 3))
@@ -278,11 +284,11 @@ for s in SIZES:                                                         # the re
     st = R["stored"]; en = [st[f"reg{k}"][-2]["mean_energy"] for k in range(4)]; big = int(np.argmax(en))
     put(f"r.big.{s}", big); put(f"r.big.const.{s}", f(st[f"reg{big}"][-2]["const_frac"])); put(f"r.big.scene.{s}", f(R["used_extras"]["swap_scene"][f"reg{big}"]["tf"]))
     if probes[s]:
-        acc = [probes[s]["probes"]["breed"][f"reg{k}"][-2]["acc"] for k in range(4)]; best = int(np.argmax(acc))
+        acc = [at(probes[s]["probes"]["breed"][f"reg{k}"], st[f"reg{k}"][-2]["site"])["acc"] for k in range(4)]; best = int(np.argmax(acc))
         put(f"r.bestprobe.{s}", best); put(f"r.bestprobe.acc.{s}", f(acc[best], 2)); put(f"r.bestprobe.const.{s}", f(st[f"reg{best}"][-2]["const_frac"]))
         put(f"r.bestprobe.scene.{s}", f(R["used_extras"]["swap_scene"][f"reg{best}"]["tf"])); put(f"r.bestprobe.animal.{s}", f(R["used_extras"]["swap_object"][f"reg{best}"]["tf"]))
         put(f"r.bestprobe.nearly.{s}", "yes" if st[f"reg{best}"][-2]["const_frac"] > 0.85 else "no")
-        put("n.probe.common", probes[s]["n"].get("common_background_patches", probes[s]["n"].get("bg_common", "115")))
+        put("n.probe.common", probes[s]["n"]["bg_common_patches"])
 sc = [pilot[s]["stored"][f"reg{k}"][-2]["bg"] for s in "SBL" for k in range(4)]
 put("time.scene.n", sum(v > 0.5 for v in sc)); put("time.scene.range", span([v for v in sc if v > 0.5])); put("time.scene.low", f(min(sc), 2))
 for tag in ("nat", "comp"):
@@ -319,20 +325,29 @@ for s in SIZES:
     P = probes[s]
     if not P:
         continue
-    pr = P["probes"]
+    pr = P["probes"]; site = pilot[s]["stored"]["reg0"][-2]["site"]; put(f"probe.site.pre.{s}", site)
+    put(f"probe.site.lastin.{s}", pr["breed"]["reg0"][-2]["site"])                  # the last site of the probe run before the output
     for task in ("breed", "scene"):
-        pre = [pr[task][f"reg{k}"][-2] for k in range(4)]; out = [pr[task][f"reg{k}"][-1] for k in range(4)]
+        pre = [at(pr[task][f"reg{k}"], site) for k in range(4)]; out = [pr[task][f"reg{k}"][-1] for k in range(4)]
+        put(f"probe.{task}.lastin.{s}", span([pr[task][f"reg{k}"][-2]["acc"] for k in range(4)]))
+        first = [next((e["site"] for e in pr[task][f"reg{k}"] if e["site"] > 0 and e["acc"] - e["control"] > 0.10), None) for k in range(4)]
+        put(f"probe.{task}.firstsite.{s}", max(v for v in first if v is not None) if all(v is not None for v in first) else "none")
+        for mid in (24, 30):
+            if any(e["site"] == mid for e in pr[task]["reg0"]) and mid < site:
+                put(f"probe.{task}.at{mid}.{s}", span([at(pr[task][f"reg{k}"], mid)["acc"] for k in range(4)]))
         put(f"probe.{task}.pre.{s}", span([e["acc"] for e in pre])); put(f"probe.{task}.out.{s}", span([e["acc"] for e in out]))
         put(f"probe.{task}.pre.max.{s}", f(max(e["acc"] for e in pre), 2)); put(f"probe.{task}.pre.min.{s}", f(min(e["acc"] for e in pre), 2))
         put(f"probe.{task}.out.max.{s}", f(max(e["acc"] for e in out), 2)); put(f"probe.{task}.out.min.{s}", f(min(e["acc"] for e in out), 2))
         put(f"probe.{task}.ctrl.{s}", f(max(e["control"] for e in pre + out), 2))
-        put(f"probe.{task}.cls.pre.{s}", f(pr[task]["cls"][-2]["acc"], 2)); put(f"probe.{task}.cls.out.{s}", f(pr[task]["cls"][-1]["acc"], 2))
+        put(f"probe.{task}.cls.pre.{s}", f(at(pr[task]["cls"], site)["acc"], 2)); put(f"probe.{task}.cls.out.{s}", f(pr[task]["cls"][-1]["acc"], 2))
         put(f"probe.{task}.mingap.{s}", f(min(e["acc"] - e["control"] for e in pre), 2))
     bg = pr["breed"]["bg_common"]
     put(f"bg.probe.out.{s}", f(bg[-1]["acc"], 2)); put(f"bg.probe.pre.max.{s}", f(max(e["acc"] for e in bg[:-1]), 2)); put(f"bg.probe.ctrl.{s}", f(bg[-1]["control"], 2))
+    est(f"bg.probe.pre.{s}", at(bg, site), "acc", nd=2); est(f"bg.probe.lastin.{s}", bg[-2], "acc", nd=2); est(f"bg.probe.outci.{s}", bg[-1], "acc", nd=2)
     if probes_no[s]:
         bn = probes_no[s]["probes"]["breed"]["bg_common"]
         put(f"bg.probe.noreg.out.{s}", f(bn[-1]["acc"], 2)); put(f"bg.probe.noreg.pre.max.{s}", f(max(e["acc"] for e in bn[:-1]), 2))
+        est(f"bg.probe.noreg.pre.{s}", at(bn, site), "acc", nd=2); est(f"bg.probe.noreg.lastin.{s}", bn[-2], "acc", nd=2); est(f"bg.probe.noreg.outci.{s}", bn[-1], "acc", nd=2)
 for r in table("patches_and_cls_with_without_registers.csv"):
     tag = {"object": "animal", "scene": "scene"}[r["pairs"]]
     if r["quantity"].startswith("unchanged patches"):
