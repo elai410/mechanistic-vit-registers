@@ -201,6 +201,11 @@ maintenance window does not start.
   route, and compares every transmitted fraction. The rule fixed in advance: the routes
   agree if none differs by more than 0.002, a tenth of the bound for "negligible". Use it
   when a run prints `sanity: FAIL` or `fast route against the full run: ... (FAIL)`.
+- `cluster/shortcut_route_check_cell.py` does the same for the shortcut script. For ViT-B/14
+  and ViT-L/14 without registers it runs `shortcut.py` twice with the settings of the original
+  run, once with the fast route and once with `--full-run` (the whole model again for every
+  swap), and compares every transmitted fraction of the route trace under the same rule. It
+  also compares the original run of each model with the full run.
 
 The printed output of every step is also kept in `runs/logs/`.
 

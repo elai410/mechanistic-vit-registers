@@ -79,6 +79,9 @@ def get_args():
     ap.add_argument("--pairs", type=int, default=500, help="image pairs for the route trace")
     ap.add_argument("--batch", type=int, default=100, help="pairs per batch")
     ap.add_argument("--site-step", type=int, default=1, help="evaluate every k-th site (use 2 for ViT-L)")
+    ap.add_argument("--full-run", action="store_true",
+                    help="trace the route by running the whole model again for every swap, instead of continuing "
+                         "from the recorded clean streams. Slow; it exists to check the fast route.")
     ap.add_argument("--boot", type=int, default=2000, help="bootstrap resamples behind every interval")
     ap.add_argument("--amp", action="store_true", help="half precision on GPU")
     ap.add_argument("--seed", type=int, default=0)
@@ -420,8 +423,9 @@ def main():
         st_r = st_d = st_s = None
         st_r, tok_r = fwd(ic.collect, xr, sites, return_tokens=True)
         st_d, tok_d = fwd(ic.collect, xd, all_sites, return_tokens=True)
+        xs = data.images(sham["f_don"][sl], sham["b_don"][sl]) if lay.n_reg else None   # the unrelated image of the sham
         if lay.n_reg:
-            st_s = fwd(ic.collect, data.images(sham["f_don"][sl], sham["b_don"][sl]), all_sites)
+            st_s = fwd(ic.collect, xs, all_sites)
         z_r, z_d = ic.cls(tok_r).float(), ic.cls(tok_d).float()
         h_r, h_d = read(tok_r), read(tok_d)
         for g, spec in groups.items():
@@ -430,8 +434,11 @@ def main():
             for s in sites:
                 for mode in ("single", "clamp"):
                     plan = single_site(s, mask) if (mode == "single" or s == L) else clamp(range(s, L), mask)
-                    tok_i = fwd(ic.run_from, s, st_r[s], plan, st_s if g == "reg_sham" else st_d)
-                    if sl.start == 0 and g == "cls" and s in (sites[0], sites[len(sites) // 2]):
+                    if args.full_run:
+                        tok_i = fwd(ic.run, xr, xs if g == "reg_sham" else xd, plan)["rec"]
+                    else:
+                        tok_i = fwd(ic.run_from, s, st_r[s], plan, st_s if g == "reg_sham" else st_d)
+                    if not args.full_run and sl.start == 0 and g == "cls" and s in (sites[0], sites[len(sites) // 2]):
                         # the fast route against running the whole model again, on this run's weights
                         full = fwd(ic.run, xr, xd, plan)["rec"]
                         route_gap = max(route_gap, float((tok_i.float() - full.float()).abs().max()))
@@ -444,8 +451,13 @@ def main():
         print(f"  route: {sl.stop} of {args.pairs} pairs done ({(time.time() - t_start) / 60:.1f} min since the start)", flush=True)
     st_r = st_d = st_s = None
     scale = float(z_r.abs().mean())
-    R["fast_route_max_abs_diff"], R["fast_route_ok"] = route_gap, bool(route_gap < (2e-2 if amp else 1e-3) * max(scale, 1.0))
-    print(f"fast route against the full run: largest difference {route_gap:.1e} ({'PASS' if R['fast_route_ok'] else 'FAIL'})")
+    if args.full_run:
+        R["route_mode"] = "full run for every swap"
+        print("route traced by running the whole model for every swap; there is no fast route to check")
+    else:
+        R["route_mode"] = "fast (continue from recorded clean streams)"
+        R["fast_route_max_abs_diff"], R["fast_route_ok"] = route_gap, bool(route_gap < (2e-2 if amp else 1e-3) * max(scale, 1.0))
+        print(f"fast route against the full run: largest difference {route_gap:.1e} ({'PASS' if R['fast_route_ok'] else 'FAIL'})")
 
     cat = lambda a, k: torch.cat(a[k]).numpy()
     route: Dict = {}
