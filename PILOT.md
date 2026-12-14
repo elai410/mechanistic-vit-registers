@@ -37,9 +37,11 @@ runs of models without registers: the pilot at ViT-B/14, and the shortcut script
 and ViT-L/14. For each, a route check then compared every reported fraction through both
 routes, and they agreed (`runs/screened/routecheck_*`). The two controls of the register
 result ran for the three sizes. For ViT-g/14 the pilot with registers, remove against replace
-and the baseline ran with smaller settings and passed their checks. The pilot without
-registers at ViT-g/14 failed the same built-in comparison; its results are kept out of
-`runs/screened` until a route check has compared its fractions through both routes.
+and the baseline ran with smaller settings and passed their checks, and the probes ran with
+and without registers at every third site. The pilot without registers at ViT-g/14 failed the
+same built-in comparison; its results are kept out of `runs/screened` until a route check has
+compared its fractions through both routes. The probes run no intervention and do not use the
+fast route, so the probe run without registers is stored.
 
 **Offline only, with random weights or stand-in images:** the test suites (`test_*.py`). They
 check the machinery, not the results.
@@ -232,7 +234,7 @@ maintenance window does not start.
   `~/runs_G_results.zip` and `~/runs_G_arrays.zip`.
 - `cluster/giant_probes_cell.py` is optional too. It runs the linear probes for ViT-g/14 with and
   without registers at every third site, which includes the last two, and packs them into
-  `~/runs_G_probes.zip`. It has not been run on the cluster.
+  `~/runs_G_probes.zip`. It ran on Dec 14 in 9 and 7 minutes.
 
 The printed output of every step is also kept in `runs/logs/`.
 
@@ -557,7 +559,7 @@ changes it) and use no type smaller than 7 pt.
 | `main_baseline.png`, `table_baseline.md` | the baseline: change in accuracy from clean under each replacement of the registers, against the preset margin |
 | `main_registers.png` | what the registers pass on when they are held at the values of the paired image, of an unrelated image (sham), and of a matched image (from the control run at the standard size, or from the run itself where it holds that measurement) |
 | `main_design.png` | a drawing of the design, with no data: the two kinds of image pair, the swap of one token group, and the transmitted fraction |
-| `main_two_kinds.png` | each register: its constant share and the breed read from it, both one recorded site before the last (the stream after the last block is read by no block), and the scene it passes on alone (a model without a probe run is drawn on the first two) |
+| `main_two_kinds.png` | each register: its constant share and the breed read from it, both one recorded site of the pilot before the last (the stream after the last block is read by no block; the probe is taken at that same site, which for ViT-g/14 is site 36), and the scene it passes on alone (a model without a probe run is drawn on the first two) |
 | `main_depth.png` | by block: the attention of CLS on the registers, the image-specific part of what it reads, and the scene transfer owed to that read, for the models whose registers pass on at least 0.05 of the scene in total |
 | `main_patches.png` | patches with identical pixels: the breed stored in background patches, and what such patches pass on, with and without registers |
 | `main_remove_replace.png` | breed accuracy when the register part of CLS's attention update is removed or replaced |

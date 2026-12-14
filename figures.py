@@ -837,7 +837,9 @@ def fig_main_two_kinds(pilot: Dict, probes: Dict, out: str):
             if g not in R["used_extras"]["swap_scene"]:
                 continue
             t = R["used_extras"]["swap_scene"][g]
-            p = P["probes"]["breed"][g][-2] if P is not None and g in P["probes"]["breed"] else None
+            # The probe is taken at the site of the constant share. Probe runs can record other sites than the pilot does.
+            share_site = R["stored"][g][-2]["site"]
+            p = next((e for e in P["probes"]["breed"][g] if e["site"] == share_site), None) if P is not None and g in P["probes"]["breed"] else None
             rows.append({"model": model_label(key), "size": key[0], "register": int(g[3:]), "y": y,
                          # The stream after the last block is read by no block, so the share is taken one recorded site earlier.
                          "constant_share_before_last": R["stored"][g][-2]["const_frac"], "constant_share_site": R["stored"][g][-2]["site"],
