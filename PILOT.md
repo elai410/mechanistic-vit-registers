@@ -598,6 +598,20 @@ whose text block is 5.5 in wide, draw the figures with `--format pdf`: they then
 `examples.py` draws example stimuli: for a pair of each kind, the image that is run, the
 paired image, the sham image and the matched image that the runs used for that pair.
 
+## Numbers for the report
+
+`paper/make_numbers.py` reads the stored results and the tables of `interpret.py` and writes
+`numbers.tex`: every number the report quotes, each under a key such as `reg.scene.L`, with
+its interval under `reg.scene.L.ci` and, where a preset rule applies, its verdict under
+`reg.scene.L.v`. The report prints a number with `\V{key}`, so no number is typed by hand and
+a key that does not exist shows up as `??key??` in the PDF. It needs no GPU:
+
+```bash
+python paper/make_numbers.py runs/screened paper/
+```
+
+The two files it writes, `numbers.tex` and `numbers.json`, are not stored here.
+
 ## Go or no-go after a run
 
 - Any failed invariant or a `sanity: FAIL` line: stop and fix. Nothing downstream is meaningful.

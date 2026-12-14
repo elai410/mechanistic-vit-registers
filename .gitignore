@@ -23,3 +23,7 @@ runs/examples/
 
 # Default output folder of interpret.py. The committed copy of its tables is runs/screened/analysis/.
 analysis_out/
+
+# Written by paper/make_numbers.py from the stored results; regenerate instead of storing
+paper/numbers.tex
+paper/numbers.json

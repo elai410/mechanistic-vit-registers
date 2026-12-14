@@ -1,0 +1,417 @@
+"""Write numbers.tex: every result number the paper quotes, read from the saved results.
+
+    python make_numbers.py runs/screened [folder for numbers.tex]
+
+Each number is a key such as reg.scene.L and is used in the text as \\V{reg.scene.L}.
+An interval is the same key with .ci, a verdict with .v. Nothing here runs a model.
+The folder is runs/screened of the repository (https://github.com/elai410/mechanistic-vit-registers).
+"""
+import csv
+import json
+import os
+import re
+import sys
+
+import numpy as np
+from scipy.stats import spearmanr
+
+ROOT = sys.argv[1] if len(sys.argv) > 1 else "runs/screened"
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.path.abspath(__file__))
+SIZES = ["S", "B", "L", "g"]
+FOLDER = {"S": "S", "B": "B", "L": "L", "g": "G"}
+V = {}
+
+
+def J(*parts):
+    path = os.path.join(ROOT, *parts)
+    return json.load(open(path)) if os.path.exists(path) else None
+
+
+def table(name):
+    path = os.path.join(ROOT, "analysis", name)
+    return list(csv.DictReader(open(path))) if os.path.exists(path) else []
+
+
+def neg(text):
+    """A minus sign that is right in text and in math mode."""
+    return text.replace("-", "\\ensuremath{-}")
+
+
+def f(x, nd=3, sign=False):
+    s = f"{x:+.{nd}f}" if sign else f"{x:.{nd}f}"
+    if float(s) == 0 and s.startswith(("-", "+")) and not sign:
+        s = s[1:]
+    if s.startswith("-") and float(s) == 0:
+        s = ("+" if sign else "") + s[1:]
+    return neg(s)
+
+
+def ci(lo, hi, nd=3, sign=False):
+    return f"[{f(lo, nd, sign)}, {f(hi, nd, sign)}]"
+
+
+def put(key, value):
+    V[key] = value if isinstance(value, str) else str(value)
+
+
+def est(key, row, v="tf", lo="lo90", hi="hi90", nd=3, sign=False):
+    put(key, f(row[v], nd, sign))
+    if lo in row and hi in row:
+        put(key + ".ci", ci(row[lo], row[hi], nd, sign))
+
+
+def parsed(cell):
+    """'+0.101 [+0.058, +0.159]' -> (0.101, 0.058, 0.159)."""
+    m = re.match(r"\s*([+-]?\d*\.?\d+)\s*\[\s*([+-]?\d*\.?\d+)\s*,\s*([+-]?\d*\.?\d+)\s*\]", cell)
+    return tuple(float(x) for x in m.groups()) if m else None
+
+
+def from_cell(key, cell, nd=3, sign=False):
+    p = parsed(cell)
+    if p:
+        put(key, f(p[0], nd, sign))
+        put(key + ".ci", ci(p[1], p[2], nd, sign))
+
+
+def points(x, nd=1, sign=True):
+    return f(100 * x, nd, sign)
+
+
+def span(values, nd=2):
+    return f"{f(min(values), nd)} to {f(max(values), nd)}"
+
+
+pilot = {s: J(f"pilot_{FOLDER[s]}_reg", "pilot_results.json") for s in SIZES}
+noreg = {s: J(f"pilot_{FOLDER[s]}_noreg", "pilot_results.json") for s in SIZES}
+probes = {s: J(f"probes_{FOLDER[s]}_reg", "probes_results.json") for s in SIZES}
+probes_no = {s: J(f"probes_{FOLDER[s]}_noreg", "probes_results.json") for s in SIZES}
+base = {s: J(f"baseline_{FOLDER[s]}_reg", "baseline_results.json") for s in SIZES}
+mech = {s: J(f"mechanism_{FOLDER[s]}_reg", "mechanism_results.json") for s in SIZES}
+
+# ---------------------------------------------------------------- the image set and the models
+R = pilot["S"]
+breeds = {u.rsplit("_", 1)[0] for u in R["fbx"]["fg_uid"]}
+put("n.cutouts", R["fbx"]["F"]); put("n.cats", R["fbx"]["cats"]); put("n.dogs", R["fbx"]["dogs"]); put("n.plates", R["fbx"]["B"])
+put("n.images", f"{R['fbx']['F'] * R['fbx']['B']:,}"); put("n.breeds", len(breeds))
+put("patch.animal", f(R["fbx"]["fg_interior_patches_mean"], 1)); put("patch.common", R["fbx"]["bg_common_patches"])
+put("patch.animal.share", f(100 * R["fbx"]["fg_interior_patches_mean"] / 256, 0))
+if probes["S"]:
+    n = probes["S"]["n"]
+    put("n.train.images", f"{n['train_images']:,}"); put("n.train.cutouts", n["train_cutouts"]); put("n.train.plates", n["train_plates"])
+    put("chance.breed", f(probes["S"]["chance"]["breed"], 3)); put("chance.scene", f(probes["S"]["chance"]["scene"], 2))
+for s in SIZES:
+    R = pilot[s]
+    if not R:
+        continue
+    put(f"pairs.{s}", f"{R['args']['pairs']:,}"); put(f"blocks.{s}", len(R["readout"])); put(f"step.{s}", R["args"]["site_step"])
+    put(f"acc.species.{s}", f(R["heads"]["grid_species_acc"])); put(f"acc.breed.{s}", f(R["heads"]["grid_breed_acc"])); put(f"acc.scene.{s}", f(R["scene_head"]["grid_scene_acc"]))
+    put(f"minutes.pilot.{s}", f(R["minutes"], 0))
+
+# ---------------------------------------------------------------- baseline: register tokens replaced at every block
+VERD = {"negligible": "flat", "present": "changed", "used": "changed", "inconclusive": "inconclusive"}
+COND = {"mean": "mean_reg", "noise": "noise_reg", "other": "other_reg", "zero": "zero_reg", "patch": "other_patch", "cls": "mean_cls"}
+for s in SIZES:
+    B = base[s]
+    if not B:
+        continue
+    for setname, tag in (("natural", "nat"), ("composites", "comp")):
+        res = B["results"][setname]; c = res["conditions"]
+        put(f"base.{tag}.n", f"{res['n_images']:,}")
+        put(f"base.{tag}.clean.{s}", f(c["clean"]["breed_acc"]))
+        for name, cond in COND.items():
+            r = c[cond]
+            put(f"base.{tag}.breed.{name}.{s}", points(r["breed_diff"])); put(f"base.{tag}.breed.{name}.{s}.ci", f"[{points(r['breed_lo90'])}, {points(r['breed_hi90'])}]")
+            put(f"base.{tag}.breed.{name}.{s}.v", r["breed_verdict"]); put(f"base.{tag}.species.{name}.{s}.v", r["species_verdict"])
+            put(f"base.{tag}.breedacc.{name}.{s}", f(r["breed_acc"])); put(f"base.{tag}.speciesacc.{name}.{s}", f(r["species_bal_acc"]))
+            put(f"base.{tag}.cos.{name}.{s}", f(r["cos_to_clean"], 2))
+        est(f"base.{tag}.toward.{s}", c["other_reg"], "tf_toward_donor", "tf_lo90", "tf_hi90")
+    worst = max(abs(100 * base[s]["results"]["natural"]["conditions"][COND[k]]["breed_diff"]) for k in ("mean", "noise", "other"))
+    put(f"base.nat.breed.worst.{s}", f(worst, 1))
+done = [s for s in SIZES if base[s]]
+put("base.nat.breed.worst", f(max(abs(100 * base[s]["results"]["natural"]["conditions"][COND[k]]["breed_diff"]) for s in done for k in ("mean", "noise", "other")), 1))
+put("base.comp.breed.worst", f(max(abs(100 * base[s]["results"]["composites"]["conditions"][COND[k]]["breed_diff"]) for s in done for k in ("mean", "noise", "other")), 1))
+
+# ---------------------------------------------------------------- remove against replace: CLS's own read of the registers
+for s in SIZES:
+    M = mech[s]
+    if not M:
+        continue
+    for kind, tag in (("swap_object", "animal"), ("swap_scene", "scene")):
+        res = M["results"][kind]; rows = {(r["operation"], r["span"]): r for r in res["rows"]}
+        put(f"mech.clean.{tag}.{s}", f(res["clean"]["breed_acc" if tag == "animal" else "scene_acc"]))
+        for op in ("zero", "renorm", "mean", "donor"):
+            for sp, short in (("all", "all"), ("last 1", "last")):
+                r = rows[(op, sp)]
+                put(f"mech.{op}.{short}.{tag}.{s}", f(r["breed_acc" if tag == "animal" else "scene_acc"]))
+                put(f"mech.{op}.{short}.cos.{tag}.{s}", f(r["cosine"]))
+                put(f"mech.{op}.{short}.moved.{tag}.{s}", f(r["moved"])); put(f"mech.{op}.{short}.moved.{tag}.{s}.ci", ci(r["moved_lo90"], r["moved_hi90"]))
+        est(f"mech.donor.tf.{tag}.{s}", rows[("donor", "all")], "tf", "tf_lo90", "tf_hi90")
+        est(f"mech.mean.tf.{tag}.{s}", rows[("mean", "all")], "tf", "tf_lo90", "tf_hi90")
+    put(f"mech.n.{s}", M["args"]["pairs"])
+    rs = {(r["operation"], r["span"]): r for r in M["results"]["swap_scene"]["rows"]}
+    put(f"mech.meanratio.scene.{s}", f(rs[("mean", "all")]["tf"] / rs[("donor", "all")]["tf"], 2))
+    if pilot[s]:
+        put(f"mech.direct.share.{s}", f(rs[("donor", "all")]["tf"] / pilot[s]["used"]["swap_scene"]["reg"]["clamp"][0]["tf"], 2))
+    drop = 100 * (M["results"]["swap_object"]["clean"]["breed_acc"] - {(r["operation"], r["span"]): r for r in M["results"]["swap_object"]["rows"]}[("zero", "all")]["breed_acc"])
+    put(f"mech.zero.drop.{s}", f(drop, 1))
+for s in "SBL":
+    G = J(f"gate_{s}_reg", "gate_results.json")
+    if G and pilot[s]:
+        Rr = G["readers"]["cls"]; ce = Rr["closed_error_on_training_images"]
+        row = min(Rr["rows"], key=lambda e: abs(e["lambda"] / ce - 1.0))                      # penalty at 1 times the error of closing everything
+        gates = np.array(row["gates"]) > 0.5
+        en = [pilot[s]["stored"][f"reg{k}"][-2]["mean_energy"] for k in range(4)]; big = int(np.argmax(en))
+        nearly = [k for k in range(4) if pilot[s]["stored"][f"reg{k}"][-2]["const_frac"] > 0.85]
+        put(f"gate.open.{s}", int(gates.sum())); put(f"gate.total.{s}", gates.size); put(f"gate.open.big.{s}", int(gates[:, big].sum()))
+        put(f"gate.open.nearly.{s}", int(gates[:, nearly].sum()))
+        put(f"gate.learned.{s}", f(row["learned_binary"]["breed_acc"])); put(f"gate.random.{s}", f(row["random_same_size"]["breed_acc"]))
+    if G:
+        put(f"gate.clean.{s}", f(G["clean"]["breed_acc"])); put(f"gate.cls.{s}", f(G["readers"]["cls"]["all_closed"]["breed_acc"]))
+        put(f"gate.all.{s}", f(G["readers"]["cls+patches"]["all_closed"]["breed_acc"]))
+
+# ---------------------------------------------------------------- the register result
+NAME = {"swap_object": "animal", "swap_scene": "scene"}
+for s in SIZES:
+    R = pilot[s]
+    if not R:
+        continue
+    C = J(f"control_box62_{s}_reg", "pilot_results.json") or R            # the run that measured the matched source
+    for swap, tag in NAME.items():
+        r, sh = R["used"][swap]["reg"]["clamp"][0], R["used"][swap]["reg_sham"]["clamp"][0]
+        est(f"reg.{tag}.{s}", r); put(f"reg.{tag}.{s}.v", r["verdict"]); put(f"reg.{tag}.{s}.pct", f(100 * r["tf"], 1))
+        est(f"sham.{tag}.{s}", sh)
+        est(f"minus.{tag}.{s}", r, "tf_minus_sham", "minus_sham_lo90", "minus_sham_hi90", sign=True)
+        put(f"moved.{tag}.{s}", f(r["tf_final_registers"], 2))
+        best = max(R["used"][swap]["reg"]["clamp"][:-1], key=lambda e: e["tf"])
+        est(f"reg.best.{tag}.{s}", best); put(f"reg.best.{tag}.{s}.site", best["site"]); put(f"reg.best.{tag}.{s}.v", best["verdict"])
+        for head in ("species", "breed", "scene"):
+            if f"tf_{head}" in r:
+                est(f"head.{head}.{tag}.{s}", r, f"tf_{head}", f"tf_{head}_lo90", f"tf_{head}_hi90")
+        cl = R.get("used_clean", {}).get(swap, {})
+        for k in ("scene_as_donor", "scene_acc", "breed_acc"):
+            if k in cl:
+                put(f"ans.clean.{k}.{tag}.{s}", f(100 * cl[k], 1))
+            if k in r:
+                put(f"ans.{k}.{tag}.{s}", f(100 * r[k], 1)); put(f"ans.sham.{k}.{tag}.{s}", f(100 * sh[k], 1))
+        if "scene_as_donor" in cl and "scene_as_donor" in r:
+            put(f"ans.gain.scene_as_donor.{tag}.{s}", f(100 * (r["scene_as_donor"] - cl["scene_as_donor"]), 1, sign=True))
+        for k in ("scene_changed", "breed_changed"):
+            if k in r:
+                put(f"ans.{k}.{tag}.{s}", f(100 * r[k], 1)); put(f"ans.sham.{k}.{tag}.{s}", f(100 * sh[k], 1))
+        m = C["used_extras"][swap].get("reg_matched")
+        if m:
+            est(f"matched.{tag}.{s}", m)
+            est(f"mmp.{tag}.{s}", m, "tf_minus_donor_swap", "minus_donor_swap_lo90", "minus_donor_swap_hi90", sign=True)
+            est(f"mms.{tag}.{s}", m, "tf_minus_sham", "minus_sham_lo90", "minus_sham_hi90", sign=True)
+        four = R["used_extras"][swap]["four_same_patches"]; est(f"four.{tag}.{s}", four)
+        for g, short in (("cls", "cls"), ("pix_same", "same"), ("pix_diff", "diff")):
+            est(f"{short}.{tag}.{s}", R["used"][swap][g]["clamp"][0]); put(f"{short}.{tag}.{s}.v", R["used"][swap][g]["clamp"][0]["verdict"])
+        if noreg[s] and noreg[s].get("sanity_pass", True) or (noreg[s] and J(f"routecheck_{FOLDER[s]}_noreg_full", "pilot_results.json")):
+            est(f"same.noreg.{tag}.{s}", noreg[s]["used"][swap]["pix_same"]["clamp"][0]); put(f"same.noreg.{tag}.{s}.v", noreg[s]["used"][swap]["pix_same"]["clamp"][0]["verdict"])
+            est(f"cls.noreg.{tag}.{s}", noreg[s]["used"][swap]["cls"]["clamp"][0])
+    ratio = R["used"]["swap_scene"]["reg_sham"]["clamp"][0]["tf"] / R["used"]["swap_scene"]["reg"]["clamp"][0]["tf"]
+    put(f"sham.ratio.{s}", f(ratio, 2))
+    put(f"sqrt.scene.{s}", f(np.sqrt(max(R["used"]["swap_scene"]["reg"]["clamp"][0]["tf"], 0)), 2))
+for r in table("registers_size_differences.csv"):
+    hi_, lo_ = r["difference"].split(" minus ")
+    from_cell(f"diff.{ {'object': 'animal', 'scene': 'scene'}[r['pairs']] }.{ {'raw': 'reg', 'sham': 'sham', 'raw minus sham': 'minus'}[r['quantity']] }.{hi_}{lo_}".replace(" ", ""), r["value"], sign=True)
+for r in table("registers_by_size.csv"):
+    tag = {"object": "animal", "scene": "scene"}[r["pairs"]]
+    from_cell(f"twice.{tag}.{r['size']}", r["donor swap minus twice the sham"], sign=True)
+    from_cell(f"sumsingle.{tag}.{r['size']}", r["four single registers summed minus joint"], sign=True)
+    from_cell(f"regminusfour.{tag}.{r['size']}", r["registers minus four unchanged patches"], sign=True)
+for r in table("register_geometry.csv"):
+    if r["swap"] == "reg":
+        tag = {"object": "animal", "scene": "scene"}[r["pairs"]]
+        put(f"geo.len.{tag}.{r['size']}", f(float(r["change / distance"]), 2)); put(f"geo.cos.{tag}.{r['size']}", f(float(r["median cosine, change against the rest"]), 2, sign=True))
+        put(f"geo.dist.{tag}.{r['size']}", f(float(r["rms distance donor to recipient"]), 1)); put(f"geo.change.{tag}.{r['size']}", f(float(r["rms change caused by the swap"]), 1))
+        from_cell(f"geo.share.{tag}.{r['size']}", r["share of squared distance"])
+# absolute sizes: scene pairs against animal pairs
+geo = {(r["size"], r["pairs"]): r for r in table("register_geometry.csv") if r["swap"] == "reg"}
+for s in SIZES:
+    if (s, "scene") in geo and (s, "object") in geo:
+        put(f"geo.ratio.{s}", f(float(geo[(s, "scene")]["rms change caused by the swap"]) / float(geo[(s, "object")]["rms change caused by the swap"]), 1))
+        put(f"geo.distratio.{s}", f(float(geo[(s, "object")]["rms distance donor to recipient"]) / float(geo[(s, "scene")]["rms distance donor to recipient"]), 1))
+for r in table("register_scene_share_robustness.csv"):
+    s = r["size"]
+    put(f"rob.plate.min.{s}", f(float(r["smallest recipient plate"]))); put(f"rob.plate.max.{s}", f(float(r["largest recipient plate"])))
+    put(f"rob.plates.above.{s}", r["recipient plates above 0.02"]); put(f"rob.plates.{s}", r["recipient plates"])
+    put(f"rob.loo.plate.{s}", f"{f(float(r['leave one plate out, smallest']))} to {f(float(r['leave one plate out, largest']))}")
+    put(f"rob.pairs.above.{s}", f(100 * float(r["share of pairs above zero"]), 0))
+    dirs = [float(r[k]) for k in ("indoor to indoor", "outdoor to outdoor", "indoor to outdoor", "outdoor to indoor")]
+    put(f"rob.dir.{s}", f"{f(min(dirs))} to {f(max(dirs))}")
+
+# ---------------------------------------------------------------- each register on its own
+rows = []
+for s in SIZES:
+    R = pilot[s]
+    if not R:
+        continue
+    st = R["stored"]; tot = sum(st[f"reg{k}"][-2]["mean_energy"] for k in range(4))                 # one recorded site before the output
+    put(f"site.pre.{s}", st["reg0"][-2]["site"]); put(f"site.last.{s}", st["reg0"][-1]["site"])
+    for k in range(4):
+        g = st[f"reg{k}"]; sc = R["used_extras"]["swap_scene"][f"reg{k}"]; ob = R["used_extras"]["swap_object"][f"reg{k}"]
+        rows.append((s, k, g[-2]["const_frac"], g[-1]["const_frac"], sc["tf"], ob["tf"]))
+        put(f"r.const.{s}.{k}", f(g[-2]["const_frac"])); put(f"r.constout.{s}.{k}", f(g[-1]["const_frac"]))
+        est(f"r.scene.{s}.{k}", sc); put(f"r.animal.{s}.{k}", f(ob["tf"]))
+        put(f"r.energy.{s}.{k}", f(100 * g[-2]["mean_energy"] / tot, 0))
+        put(f"r.animalshare.pre.{s}.{k}", f(g[-2]["fg"], 2)); put(f"r.animalshare.out.{s}.{k}", f(g[-1]["fg"], 2)); put(f"r.sceneshare.pre.{s}.{k}", f(g[-2]["bg"], 2))
+        if probes[s]:
+            for task in ("breed", "scene"):
+                e = probes[s]["probes"][task][f"reg{k}"]
+                put(f"r.{task}.pre.{s}.{k}", f(e[-2]["acc"], 2)); put(f"r.{task}.out.{s}.{k}", f(e[-1]["acc"], 2)); put(f"r.{task}.ctrl.{s}.{k}", f(e[-2]["control"], 2))
+    cs = [st[f"reg{k}"][-2]["const_frac"] for k in range(4)]
+    put(f"r.nconst.{s}", sum(c > 0.85 for c in cs)); put(f"r.constmin.{s}", f(min(min(e["const_frac"] for e in st[f"reg{k}"][1:]) for k in range(4))))
+    put(f"r.animal.max.{s}", f(max(R["used_extras"]["swap_object"][f"reg{k}"]["tf"] for k in range(4))))
+    put(f"r.energy.max.{s}", f(100 * max(st[f"reg{k}"][-2]["mean_energy"] for k in range(4)) / tot, 0))
+    e = np.array([st[f"reg{k}"][-1]["mean_energy"] for k in range(4)]); c = np.array([st[f"reg{k}"][-1]["const_frac"] for k in range(4)])
+    put(f"r.specific.energy.{s}", f(1 - (c * e).sum() / e.sum(), 3))
+    put(f"r.sceneshare.pre.range.{s}", span([st[f"reg{k}"][-2]["bg"] for k in range(4)]))
+    put(f"r.animalshare.pre.range.{s}", span([st[f"reg{k}"][-2]["fg"] for k in range(4)])); put(f"r.animalshare.out.range.{s}", span([st[f"reg{k}"][-1]["fg"] for k in range(4)]))
+    put(f"r.constout.range.{s}", span([st[f"reg{k}"][-1]["const_frac"] for k in range(4)], 3)); put(f"r.const.range.{s}", span(cs, 3))
+    put(f"r.animalshare.pre.mean.{s}", f(np.mean([st[f"reg{k}"][-2]["fg"] for k in range(4)]), 2)); put(f"r.animalshare.out.mean.{s}", f(np.mean([st[f"reg{k}"][-1]["fg"] for k in range(4)]), 2))
+    put(f"r.animalshare.rises.{s}", sum(st[f"reg{k}"][-1]["fg"] > st[f"reg{k}"][-2]["fg"] for k in range(4)))
+for s in SIZES:                                                         # the register with most of the energy, and the best-probed one
+    R = pilot[s]
+    if not R:
+        continue
+    st = R["stored"]; en = [st[f"reg{k}"][-2]["mean_energy"] for k in range(4)]; big = int(np.argmax(en))
+    put(f"r.big.{s}", big); put(f"r.big.const.{s}", f(st[f"reg{big}"][-2]["const_frac"])); put(f"r.big.scene.{s}", f(R["used_extras"]["swap_scene"][f"reg{big}"]["tf"]))
+    if probes[s]:
+        acc = [probes[s]["probes"]["breed"][f"reg{k}"][-2]["acc"] for k in range(4)]; best = int(np.argmax(acc))
+        put(f"r.bestprobe.{s}", best); put(f"r.bestprobe.acc.{s}", f(acc[best], 2)); put(f"r.bestprobe.const.{s}", f(st[f"reg{best}"][-2]["const_frac"]))
+        put(f"r.bestprobe.scene.{s}", f(R["used_extras"]["swap_scene"][f"reg{best}"]["tf"])); put(f"r.bestprobe.animal.{s}", f(R["used_extras"]["swap_object"][f"reg{best}"]["tf"]))
+        put(f"r.bestprobe.nearly.{s}", "yes" if st[f"reg{best}"][-2]["const_frac"] > 0.85 else "no")
+        put("n.probe.common", probes[s]["n"].get("common_background_patches", probes[s]["n"].get("bg_common", "115")))
+sc = [pilot[s]["stored"][f"reg{k}"][-2]["bg"] for s in "SBL" for k in range(4)]
+put("time.scene.n", sum(v > 0.5 for v in sc)); put("time.scene.range", span([v for v in sc if v > 0.5])); put("time.scene.low", f(min(sc), 2))
+for tag in ("nat", "comp"):
+    setname = {"nat": "natural", "comp": "composites"}[tag]
+    flat = [base[s]["results"][setname]["conditions"][COND[k]][f"{h}_verdict"] in ("negligible", "flat") for s in SIZES if base[s] for k in ("mean", "noise", "other") for h in ("breed", "species")]
+    put(f"base.{tag}.nflat", sum(flat)); put(f"base.{tag}.ntests", len(flat))
+    for s in SIZES:
+        if base[s]:
+            fl = [base[s]["results"][setname]["conditions"][COND[k]][f"{h}_verdict"] in ("negligible", "flat") for k in ("mean", "noise", "other") for h in ("breed", "species")]
+            put(f"base.{tag}.nflat.{s}", sum(fl))
+    if all(base[s] for s in SIZES):
+        put(f"base.{tag}.species.worst", f(max(abs(100 * (base[s]["results"][setname]["conditions"][COND[k]]["species_bal_acc"] - base[s]["results"][setname]["conditions"]["clean"]["species_bal_acc"])) for s in SIZES for k in ("mean", "noise", "other")), 1))
+for s in SIZES:
+    if base[s]:
+        for tag, setname in (("nat", "natural"), ("comp", "composites")):
+            c = base[s]["results"][setname]["conditions"]
+            put(f"base.{tag}.cleanspecies.{s}", f(c["clean"]["species_bal_acc"]))
+            for name, cond in COND.items():
+                put(f"base.{tag}.breed.{name}.{s}.verdict", VERD.get(c[cond]["breed_verdict"], c[cond]["breed_verdict"]))
+c_pre = np.array([r[2] for r in rows]); c_out = np.array([r[3] for r in rows]); tf = np.array([r[4] for r in rows])
+put("two.n", len(rows)); put("two.rho", f(spearmanr(c_pre, tf)[0], 2)); put("two.rho.out", f(spearmanr(c_out, tf)[0], 2))
+sbl = np.array([r[0] != "g" for r in rows]); put("two.rho.sbl", f(spearmanr(c_pre[sbl], tf[sbl])[0], 2))
+hi = c_pre > 0.85
+put("two.nconst", int(hi.sum())); put("two.nvar", int((~hi).sum())); put("two.const.max", f(tf[hi].max())); put("two.const.min", f(tf[hi].min()))
+put("two.var.min", f(tf[~hi].min())); put("two.var.max", f(tf[~hi].max()))
+rng = np.random.default_rng(0); obs = spearmanr(c_pre, tf)[0]; idx = [np.arange(4) + 4 * m for m in range(len(rows) // 4)]
+count = sum(spearmanr(c_pre[np.concatenate([rng.permutation(i) for i in idx])], tf)[0] <= obs for _ in range(20000))
+put("two.perm.p", f"{count / 20000:.4f}")
+loo = [spearmanr(c_pre[np.array([r[0] != s for r in rows])], tf[np.array([r[0] != s for r in rows])])[0] for s in SIZES if pilot[s]]
+put("two.loo", f"{f(max(loo), 2)} to {f(min(loo), 2)}")
+
+# ---------------------------------------------------------------- probes on the registers and on the background positions
+for s in SIZES:
+    P = probes[s]
+    if not P:
+        continue
+    pr = P["probes"]
+    for task in ("breed", "scene"):
+        pre = [pr[task][f"reg{k}"][-2] for k in range(4)]; out = [pr[task][f"reg{k}"][-1] for k in range(4)]
+        put(f"probe.{task}.pre.{s}", span([e["acc"] for e in pre])); put(f"probe.{task}.out.{s}", span([e["acc"] for e in out]))
+        put(f"probe.{task}.pre.max.{s}", f(max(e["acc"] for e in pre), 2)); put(f"probe.{task}.pre.min.{s}", f(min(e["acc"] for e in pre), 2))
+        put(f"probe.{task}.out.max.{s}", f(max(e["acc"] for e in out), 2)); put(f"probe.{task}.out.min.{s}", f(min(e["acc"] for e in out), 2))
+        put(f"probe.{task}.ctrl.{s}", f(max(e["control"] for e in pre + out), 2))
+        put(f"probe.{task}.cls.pre.{s}", f(pr[task]["cls"][-2]["acc"], 2)); put(f"probe.{task}.cls.out.{s}", f(pr[task]["cls"][-1]["acc"], 2))
+        put(f"probe.{task}.mingap.{s}", f(min(e["acc"] - e["control"] for e in pre), 2))
+    bg = pr["breed"]["bg_common"]
+    put(f"bg.probe.out.{s}", f(bg[-1]["acc"], 2)); put(f"bg.probe.pre.max.{s}", f(max(e["acc"] for e in bg[:-1]), 2)); put(f"bg.probe.ctrl.{s}", f(bg[-1]["control"], 2))
+    if probes_no[s]:
+        bn = probes_no[s]["probes"]["breed"]["bg_common"]
+        put(f"bg.probe.noreg.out.{s}", f(bn[-1]["acc"], 2)); put(f"bg.probe.noreg.pre.max.{s}", f(max(e["acc"] for e in bn[:-1]), 2))
+for r in table("patches_and_cls_with_without_registers.csv"):
+    tag = {"object": "animal", "scene": "scene"}[r["pairs"]]
+    if r["quantity"].startswith("unchanged patches"):
+        from_cell(f"same.with.{tag}.{r['size']}", r["with registers"]); from_cell(f"same.without.{tag}.{r['size']}", r["without registers"])
+        from_cell(f"same.gap.{tag}.{r['size']}", r["with minus without"], sign=True)
+        put(f"same.with.{tag}.{r['size']}.v", r["verdict with"]); put(f"same.without.{tag}.{r['size']}.v", r["verdict without"])
+
+# ---------------------------------------------------------------- what CLS reads from the registers, by block
+for s in SIZES:
+    R = pilot[s]
+    if not R:
+        continue
+    ro = R["readout"]
+    put(f"att.mean.{s}", f(np.mean([e["mass_reg"] for e in ro]), 2)); put(f"att.last.{s}", f(ro[-1]["mass_reg"], 2))
+    put(f"att.range.{s}", f"{f(100 * min(e['mass_reg'] for e in ro), 0)}\\% to {f(100 * max(e['mass_reg'] for e in ro), 0)}\\%")
+    put(f"read.const.range.{s}", f"{f(100 * min(e['const_reg'] for e in ro), 0)}\\% to {f(100 * max(e['const_reg'] for e in ro), 0)}\\%")
+    last = ro[-1]
+    put(f"read.ratio.last.{s}", f(last["norm_reg"] * np.sqrt(1 - last["const_reg"]) / (last["norm_patch"] * np.sqrt(1 - last["const_patch"])), 2))
+for r in table("reads_by_depth_rank_correlations.csv"):
+    key = {"share of CLS attention on registers": "att", "norm of the register term": "norm", "norm of its image-specific part": "spec"}[r["quantity"]]
+    put(f"rho.{key}.{r['size']}", f(float(r["Spearman rho with the scene transfer owed to the step"]), 2, sign=True)); put(f"rho.steps.{r['size']}", r["depth steps"])
+depth = {}
+for r in table("reads_by_depth.csv"):
+    depth.setdefault(r["size"], []).append((r["blocks"], float(r["scene transfer owed to reads in these blocks"])))
+for s, steps in depth.items():
+    top = max(steps, key=lambda t: t[1]); put(f"depth.top.{s}", f(top[1])); put(f"depth.top.blocks.{s}", top[0].replace("-", " to "))
+    put(f"depth.lasttwo.{s}", f(sum(v for _, v in steps[-2:])))
+    half = len(steps) // 2; put(f"depth.firsthalf.{s}", f(sum(v for _, v in steps[:half])))
+
+# ---------------------------------------------------------------- unread or redundant, the shortcut head, the controls, single tokens, steering
+for s in "SBL":
+    U = J(f"unread_{s}_reg", "unread_results.json")
+    if U:
+        e = U["erasure"]["embedding"]; first, last = e[0], e[-1]
+        est(f"unread.tf.{s}", last); put(f"unread.minus.{s}", f(last["minus_sham"], sign=True)); put(f"unread.minus.{s}.ci", ci(last["minus_sham_lo90"], last["minus_sham_hi90"], sign=True))
+        put(f"unread.breed.clean.{s}", f(first["clean_breed_acc"], 2)); put(f"unread.breed.erased.{s}", f(last["clean_breed_acc"], 2)); put(f"unread.share.{s}", f(100 * last["erased_share"], 0))
+        put(f"unread.verdict.{s}", U["verdict"]["embedding"]); put(f"unread.allbut.{s}", f(U["joint"]["embedding"]["all_but_reg"]["value"], 4))
+        put(f"unread.n.{s}", U["args"]["pairs"]); put(f"unread.tf0.{s}", f(first["tf"]))
+for r in table("shortcut_register_share.csv"):
+    if r["head"] == "bias_1":
+        s = r["size"]
+        put(f"short.share.{s}", f(float(r["register share of the route"]))); put(f"short.share.{s}.ci", ci(float(r["lo90"]), float(r["hi90"])))
+        put(f"short.fall.{s}", f(float(r["fall of the pull as a share of itself"]), 2)); put(f"short.pull.{s}", f(float(r["pull, clean"]), 2))
+        put(f"short.worst.{s}", f(float(r["worst group, clean"]))); put(f"short.worst.mean.{s}", f(float(r["worst group, mean registers"])))
+for s in "SBL":
+    for box in ("45", "62", "80"):
+        C = J(f"control_box{box}_{s}_reg", "pilot_results.json")
+        if C:
+            for swap, tag in NAME.items():
+                est(f"box.{tag}.{box}.{s}", C["used"][swap]["reg"]["clamp"][0]); put(f"box.{tag}.{box}.{s}.v", C["used"][swap]["reg"]["clamp"][0]["verdict"])
+            put(f"box.patches.{box}", f(C["fbx"]["fg_interior_patches_mean"], 1)); put(f"box.acc.{box}.{s}", f(C["heads"]["grid_breed_acc"]))
+    T = J(f"tokens_{s}_reg", "tokens_results.json")
+    if T:
+        site = sorted(T["sites"], key=int)[-1]; m = T["sites"][site]
+        put(f"tok.largest.{s}", f(m["map"]["largest"], 4)); put(f"tok.positions.{s}", T["positions"]["count"]); put(f"tok.site.{s}", site)
+        put(f"tok.highnorm.{s}", f(100 * m["outliers"]["share_of_tokens"], 2))
+    D = J(f"dream_{s}_reg", "dream_results.json")
+    if D:
+        row = next(r for r in D["results"]["swap_object"]["rows"] if (r["region"], r["eps_255"], r["version"]) == ("background", 4.0, "pinned"))
+        est(f"dream.reg.{s}", row["registers_toward_donor"], "value"); est(f"dream.cls.{s}", row["cls_toward_donor"], "value")
+        free = next(r for r in D["results"]["swap_object"]["rows"] if (r["region"], r["eps_255"], r["version"]) == ("background", 4.0, "free"))
+        est(f"dream.free.reg.{s}", free["registers_toward_donor"], "value"); est(f"dream.free.cls.{s}", free["cls_toward_donor"], "value")
+        put(f"dream.free.breed.{s}", f(100 * free["breed_changed"], 0)); put(f"dream.cls.moved.{s}", f(row["cls_moved"], 2)); put(f"dream.n.{s}", D["args"]["pairs"])
+        put(f"dream.breed.{s}", f(100 * row["breed_changed"], 0))
+
+# ---------------------------------------------------------------- compute
+total = 0.0
+for folder in sorted(os.listdir(ROOT)):
+    for name in (os.listdir(os.path.join(ROOT, folder)) if os.path.isdir(os.path.join(ROOT, folder)) else []):
+        if name.endswith("_results.json"):
+            total += float(json.load(open(os.path.join(ROOT, folder, name))).get("minutes", 0.0) or 0.0)
+put("compute.hours", f(total / 60, 1)); put("compute.gpu", pilot["S"]["run"]["device"].replace("NVIDIA ", ""))
+put("soft.torch", pilot["S"]["run"]["torch"].split("+")[0]); put("soft.timm", pilot["S"]["run"]["timm"])
+
+with open(os.path.join(OUT, "numbers.tex"), "w") as fh:
+    fh.write("% Written by make_numbers.py from the saved results. Do not edit by hand: run the script again.\n")
+    fh.write("\\makeatletter\n")
+    for key in sorted(V):
+        fh.write(f"\\@namedef{{V@{key}}}{{{V[key]}}}\n")
+    fh.write("\\makeatother\n")
+json.dump(V, open(os.path.join(OUT, "numbers.json"), "w"), indent=0, sort_keys=True)
+print(f"wrote {len(V)} numbers to {os.path.join(OUT, 'numbers.tex')}")
