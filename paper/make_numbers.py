@@ -330,6 +330,25 @@ count = sum(spearmanr(c_pre[np.concatenate([rng.permutation(i) for i in idx])], 
 put("two.perm.p", f"{count / 20000:.4f}")
 loo = [spearmanr(c_pre[np.array([r[0] != s for r in rows])], tf[np.array([r[0] != s for r in rows])])[0] for s in SIZES if pilot[s]]
 put("two.loo", f"{f(max(loo), 2)} to {f(min(loo), 2)}")
+# Rival predictors of the scene a register passes on, asked for in review: its share of the norm of the four registers,
+# its image-specific energy in absolute terms (that share times 1 - constant share), and the part of it that follows the scene.
+share = np.array([pilot[r[0]]["stored"][f"reg{r[1]}"][-2]["mean_energy"] / sum(pilot[r[0]]["stored"][f"reg{k}"][-2]["mean_energy"] for k in range(4)) for r in rows])
+scene_share = np.array([pilot[r[0]]["stored"][f"reg{r[1]}"][-2]["bg"] for r in rows])
+put("two.rho.within.const", f(spearmanr(c_pre[hi], tf[hi])[0], 2, sign=True)); put("two.rho.within.var", f(spearmanr(c_pre[~hi], tf[~hi])[0], 2, sign=True))
+put("two.rho.norm", f(spearmanr(share, tf)[0], 2, sign=True)); put("two.rho.constnorm", f(spearmanr(share, c_pre)[0], 2, sign=True))
+put("two.rho.abs", f(spearmanr(share * (1 - c_pre), tf)[0], 2, sign=True))
+put("two.rho.rel", f(spearmanr(1 - c_pre, tf)[0], 2, sign=True)); put("two.rho.relscene", f(spearmanr((1 - c_pre) * scene_share, tf)[0], 2, sign=True))
+pos = tf >= 0.001                                                       # a slope in logarithms needs a positive fraction
+fit = np.polyfit(np.log((1 - c_pre[pos]) * scene_share[pos]), np.log(tf[pos]), 1)
+put("two.slope", f(fit[0], 2)); put("two.slope.n", int(pos.sum())); put("two.slope.r", f(np.corrcoef(np.log((1 - c_pre[pos]) * scene_share[pos]), np.log(tf[pos]))[0, 1], 2))
+for r, sh, c in zip(rows, share, c_pre):
+    put(f"r.specenergy.{r[0]}.{r[1]}", f(100 * sh * (1 - c), 1))        # per cent of the squared norm of the four registers
+big = [(r, sh * (1 - c)) for r, sh, c in zip(rows, share, c_pre) if r[0] == "B"]
+top_abs = max(big, key=lambda t: t[1])[0]                               # Section 4.4: in ViT-B the register with the most image-specific energy is not the one that passes on the most
+put("two.abs.B.reg", top_abs[1]); put("two.abs.B.scene", f(top_abs[4])); put("two.abs.B.best", f(max(r[4] for r, _ in big)))
+best_b = max(big, key=lambda t: t[0][4])
+put("two.abs.B.energy", f(100 * max(e for _, e in big), 1)); put("two.abs.B.bestenergy", f(100 * best_b[1], 1))
+assert top_abs[4] < 0.5 * max(r[4] for r, _ in big), "the text says the register of ViT-B with the most image-specific energy passes on far less than another"
 
 # ---------------------------------------------------------------- probes on the registers and on the background positions
 for s in SIZES:
@@ -368,6 +387,20 @@ for r in table("patches_and_cls_with_without_registers.csv"):
         if tag == "animal":
             for kind, cell in (("with", r["with registers"]), ("without", r["without registers"])):
                 put(f"same.{kind}.animal.{r['size']}.hi", f(parsed(cell)[2]))
+
+# What the heads make of the same swap: the cat-versus-dog log-odds, the breed logits and how many answers change.
+FLIPS = []
+for s in SIZES:
+    for kind, R in (("with", pilot[s]), ("without", noreg[s])):
+        row = R["used"]["swap_object"]["pix_same"]["clamp"][0] if R and "pix_same" in R.get("used", {}).get("swap_object", {}) else None
+        if row and "tf_species" in row:
+            est(f"same.head.species.{kind}.{s}", row, "tf_species", "tf_species_lo90", "tf_species_hi90")
+            est(f"same.head.breed.{kind}.{s}", row, "tf_breed", "tf_breed_lo90", "tf_breed_hi90")
+            put(f"same.flip.species.{kind}.{s}", f(100 * row["species_changed"], 1)); put(f"same.flip.breed.{kind}.{s}", f(100 * row["breed_changed"], 1))
+            FLIPS.append((abs(row["tf_species"]), abs(row["tf_breed"]), 100 * row["species_changed"], 100 * row["breed_changed"]))
+if FLIPS:
+    put("same.head.n", len(FLIPS)); put("same.head.species.max", f(max(x[0] for x in FLIPS))); put("same.head.breed.max", f(max(x[1] for x in FLIPS)))
+    put("same.flip.species.max", f(max(x[2] for x in FLIPS), 1)); put("same.flip.breed.max", f(max(x[3] for x in FLIPS), 1))
 
 # The sentences of the text about these patches name counts and one exception; they are checked here so that
 # a change in the results stops this script instead of leaving a sentence that is no longer true.
@@ -469,6 +502,7 @@ for s, steps in depth.items():
     top = max(steps, key=lambda t: t[1]); put(f"depth.top.{s}", f(top[1])); put(f"depth.top.blocks.{s}", top[0].replace("-", " to "))
     put(f"depth.lasttwo.{s}", f(sum(v for _, v in steps[-2:])))
     half = len(steps) // 2; put(f"depth.firsthalf.{s}", f(sum(v for _, v in steps[:half])))
+    put(f"rho.depth.{s}", f(spearmanr(np.arange(len(steps)), [v for _, v in steps])[0], 2, sign=True))   # the transfer owed to a step against its depth
 
 # ---------------------------------------------------------------- unread or redundant, the shortcut head, the controls, single tokens, steering
 for s in "SBL":
@@ -555,9 +589,46 @@ if all(f"mmp.scene.{s}.ci" in V for s in SIZES) and "g" in SIZES:
                 assert lo > 0, f"the text says the registers exceed {what} in the distilled models, found {lo}, {hi} for {s}"
             else:
                 assert lo <= 0 <= hi, f"the text says the registers do not exceed {what} in ViT-g, found {lo}, {hi}"
+    # Section 4.3: under the additive account an unrelated image removes the scene of the base image without supplying
+    # the paired one, so twice (paired - unrelated) is the scene-specific share and (2 x unrelated - paired) is what is left.
+    kept = []
+    for s in SIZES:
+        v, lo, hi = triple(f"minus.scene.{s}")
+        put(f"spec.scene.{s}", f(2 * v)); put(f"spec.scene.{s}.ci", ci(2 * lo, 2 * hi))
+        verdict = "used" if 2 * lo > 0.05 else "present" if 2 * lo > 0.02 else "negligible" if max(abs(2 * lo), abs(2 * hi)) < 0.02 else "inconclusive"
+        put(f"spec.scene.{s}.v", verdict); kept.append((s, verdict, 2 * lo))
+        v, lo, hi = triple(f"twice.scene.{s}")
+        put(f"nonspec.scene.{s}", f(-v)); put(f"nonspec.scene.{s}.ci", ci(-hi, -lo))
+    assert [s for s, verdict, _ in kept if verdict == "used"] == ["L"], f"the text says the corrected fraction clears 0.05 with its whole interval in ViT-L only, found {kept}"
+    assert all(lo > 0 for s, _, lo in kept if s in distilled) and dict((s, v) for s, v, _ in kept)["g"] != "used", "the text says the corrected fraction is above zero in the three smaller models"
+    put("spec.scene.lo.min", f(min(float(V[f"spec.scene.{s}"]) for s in distilled))); put("spec.scene.hi.max", f(max(float(V[f"spec.scene.{s}"]) for s in distilled)))
+    # Section 4.1: the calibration set, the read in the last block alone, removal in ViT-g, and the rise of the scene head
+    calib = {base[s]["args"]["calib"] for s in SIZES if base[s]}
+    assert len(calib) == 1, f"the text gives one size of the calibration set, found {calib}"
+    put("base.calib", f"{calib.pop():,}".replace(",", "{,}"))
+    last_drop = [100 * (float(V[f"mech.clean.animal.{s}"]) - float(V[f"mech.zero.last.animal.{s}"])) for s in SIZES]
+    put("mech.zero.last.drop.max", f(max(last_drop), 0))
+    assert max(last_drop) <= float(V["mech.zero.last.drop.max"]) + 0.05, "the text says removing the read in the last block costs at most this many points"
+    assert 0.5 <= 100 * (float(V["mech.clean.animal.g"]) - float(V["mech.zero.all.animal.g"])) <= 1.5, "the text says removal costs one point in ViT-g"
+    assert float(V["mech.renorm.all.animal.g"]) < float(V["mech.zero.all.animal.g"]), "the text says forbidding the attention costs more than deleting the read in ViT-g"
+    rise = [100 * (float(V[f"mech.mean.all.scene.{s}"]) - float(V[f"mech.clean.scene.{s}"])) for s in distilled]
+    assert all(2.5 <= r <= 4.5 for r in rise), f"the text says the scene head rises by three to four points, found {rise}"
+    # Section 4.2: an unrelated image moves the embedding as far or further on animal pairs in the three smaller models
+    assert all(float(V[f"sham.animal.{s}"]) >= float(V[f"reg.animal.{s}"]) for s in distilled)
+    # Section 4.4: the two groups of registers touch
+    assert float(V["r.scene.S.0"]) <= float(V["r.scene.max.g"]), "the text says the most variable register of ViT-S passes on no more than one of ViT-g"
+    # the contribution list says about 0.01 for the background patches
+    assert all(0.004 <= float(V[f"same.{kind}.animal.{s}"]) <= 0.015 for s in SIZES for kind in ("with", "without")), "the text says about 0.01"
     # Section 4.5: the last block writes most of the animal in the two small models, and little in ViT-g
     assert all(triple(f"cls.animal.{s}")[2] < 0.5 for s in ("S", "B")), "the text says the last block writes most of the animal into the output in ViT-S and ViT-B"
     assert triple("cls.animal.g")[1] > 0.85 and float(V["cls.noreg.animal.g"]) > 0.85, "the text says the class token of ViT-g is nearly final before its last block"
+    # the contribution list and Limitations give ranges that run from ViT-S to ViT-L
+    for key in ("reg.scene", "geo.len.scene", "base.nat.toward"):
+        vals = [float(V[f"{key}.{s}"]) for s in distilled]
+        assert vals[0] == min(vals) and vals[-1] == max(vals), f"the text gives {key} as a range from ViT-S to ViT-L, found {vals}"
+    assert float(V["reg.animal.L"]) == max(float(V[f"reg.animal.{s}"]) for s in SIZES), "the text gives the animal fraction of ViT-L as the largest of the four"
+    assert float(V["base.nat.toward.g"]) < float(V["base.nat.toward.S"]), "the text gives the value of ViT-g apart from the others, below them"
+    assert all(float(V[f"unread.tf.{s}"]) < 0.02 for s in distilled), "the text says the register fraction stays small when most of the animal is erased"
 
 with open(os.path.join(OUT, "numbers.tex"), "w") as fh:
     fh.write("% Written by make_numbers.py from the saved results. Do not edit by hand: run the script again.\n")
