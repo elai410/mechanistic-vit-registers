@@ -17,13 +17,14 @@ except linear heads and probes on frozen features.
 | `tokens.py` | Swaps one background token at a time: the map of where object information sits outside the object, dose curves, outliers, and whether attention, norm or similarity to CLS predict it. See "Single tokens" below. |
 | `normalized.py` | Takes the constant share of the class token, every register and a few patch tokens before and after the LayerNorm of the block that reads them, and without their largest dimensions. Nothing is intervened on. Optional; see `cluster/normalized_cell.py`. |
 | `reads.py` | Splits what the class token reads through attention by source, one register at a time, and takes the constant share and the size of the image-specific part of each read. Nothing is intervened on. Optional; see `cluster/extra_cell.py`. |
+| `dense.py` | Reads the register swap on the final patch tokens instead of the class token: registers held at the paired image, an unrelated image, their mean or zeros, read on the patches with identical pixels, the patches that differ and all patches. Also describes the clean patch outputs (similarity to the class token inside and outside the animal, norm outliers), for models with and without registers. Optional; see `cluster/extra_cell.py`. |
 | `gate.py` | Learns one gate per block and register on what CLS (or CLS and the patches) take from the registers, to find which reads the output needs. See "Learned read gates" below. |
 | `dream.py` | Changes the pixels of an image, within a small bound, so that its registers match another image's, and reads what CLS and the heads do. See "Steering the registers through the pixels" below. |
 | `figures.py` | Draws the paper's tables and figures from the saved results of any set of runs. |
 | `tex.py` | Writes a table as a LaTeX tabular; used by `figures.py`. |
 | `examples.py` | Draws example stimuli for the paper: a pair of each kind with its sham image and its matched image. No model is run. |
 | `test_sanity.py` | 52 invariants that must hold for any weights. Run it before trusting any number. |
-| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py`, `test_tokens.py`, `test_gate.py`, `test_dream.py`, `test_normalized.py`, `test_reads.py` | 35, 24, 32, 26, 21, 16, 15, 12, 14 and 7 checks, most on planted data, where the right answer is known. |
+| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py`, `test_tokens.py`, `test_gate.py`, `test_dream.py`, `test_normalized.py`, `test_reads.py`, `test_dense.py` | 35, 24, 32, 26, 21, 16, 15, 12, 14, 7 and 12 checks, most on planted data, where the right answer is known. |
 
 ## Status: what was and was not verified
 
@@ -243,7 +244,7 @@ maintenance window does not start.
   300 pairs and every fourth site. On an RTX A5000 the four took 48, 24, 70 and 29 minutes. The
   first run downloads about 4.5 GB of weights, and so does the last. Results are packed into
   `~/runs_G_results.zip` and `~/runs_G_arrays.zip`.
-- `cluster/extra_cell.py` is optional and has not been run on the cluster. It runs `normalized.py` and `reads.py` for the four models with registers, one clean pass over the grid each, skips runs that have finished and can be run again when runs are added to its list. `cluster/normalized_cell.py` runs `normalized.py` alone.
+- `cluster/extra_cell.py` is optional and has not been run on the cluster. It runs `dense.py` for all eight models and `normalized.py` and `reads.py` for the four models with registers, skips runs that have finished and can be run again when runs are added to its list. `cluster/normalized_cell.py` runs `normalized.py` alone.
 - `cluster/giant_probes_cell.py` is optional too. It runs the linear probes for ViT-g/14 with and
   without registers at every third site, which includes the last two, and packs them into
   `~/runs_G_probes.zip`. It ran on Dec 14 in 9 and 7 minutes.
