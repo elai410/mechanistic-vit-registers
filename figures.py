@@ -13,6 +13,7 @@ A figure is skipped when no run holds what it needs.
 
 Figures for the main text, 5.5 in wide (--width), smallest type 7 pt:
     main_design            a drawing of the design: the two kinds of pair, the swap, the transmitted fraction
+    main_design_photos     the same with four stimuli in panel a (only with --design-photos; the stimuli are not in this repository)
     main_baseline          accuracy under each replacement of the registers, as change from clean
     main_registers         what the registers pass on: the paired image, an unrelated one, a matched one
     main_two_kinds         each register: its constant share, the scene it passes on, the breed read from it
@@ -901,8 +902,12 @@ def fig_main_two_kinds(pilot: Dict, probes: Dict, out: str):
     save(fig, out, "main_two_kinds", [{k: v for k, v in r.items() if k != "y"} for r in rows])
 
 
-def fig_main_design(out: str):
-    """The design in one picture: the two kinds of image pair, the swap of one token group, and the transmitted fraction."""
+def fig_main_design(out: str, photos: Optional[Sequence[str]] = None):
+    """The design in one picture: the two kinds of image pair, the swap of one token group, and the transmitted fraction.
+
+    Without photos, panel a draws the four images as icons and the figure is saved as main_design. With photos
+    (four image files: the image that is run and its paired image for an animal pair, then the same for a scene
+    pair), panel a shows those stimuli and the figure is saved as main_design_photos."""
     from matplotlib.patches import Circle, FancyArrowPatch, Polygon, Rectangle
     H = 2.42
     fig = plt.figure(figsize=(W, H * W / 5.5))
@@ -914,7 +919,15 @@ def fig_main_design(out: str):
         ax.text(x, H - 0.13, letter, fontsize=9, fontweight="bold", color=INK, ha="left", va="center")
         ax.text(x + 0.16, H - 0.13, text, fontsize=8, color=INK, ha="left", va="center")
 
+    shown = iter([plt.imread(f) for f in photos]) if photos else None
+
     def image(x, y, scene, shape, side=0.56):
+        if shown is not None:                                           # a stimulus in place of the icon
+            inset = fig.add_axes([x / 5.5, y / H, side / 5.5, side / H])
+            inset.imshow(next(shown)); inset.set_xticks([]); inset.set_yticks([]); inset.grid(False)
+            for spine in inset.spines.values():
+                spine.set_visible(True); spine.set_color(AXIS); spine.set_linewidth(0.6)
+            return
         ax.add_patch(Rectangle((x, y), side, side, fc=scene_x if scene == "x" else scene_y, ec=AXIS, lw=0.6, zorder=2))
         for i in range(1, 4):                                           # a coarse grid stands for the patches
             ax.plot([x + i * side / 4, x + i * side / 4], [y, y + side], color=SURFACE, lw=0.5, zorder=3)
@@ -982,7 +995,7 @@ def fig_main_design(out: str):
     ax.text((zr[0] + zd[0]) / 2, 0.27, "transmitted fraction\n= a / d", fontsize=SMALL, color=INK, ha="center", va="center", linespacing=1.25)
     for x in (1.92, 3.94):                                             # thin rules between the panels
         ax.plot([x, x], [0.10, H - 0.28], color=GRID, lw=0.8, zorder=1)
-    save(fig, out, "main_design", [{"panel": "a", "shows": "the two kinds of image pair"}, {"panel": "b", "shows": "the swap of one token group"},
+    save(fig, out, "main_design_photos" if photos else "main_design", [{"panel": "a", "shows": "the two kinds of image pair"}, {"panel": "b", "shows": "the swap of one token group"},
                                    {"panel": "c", "shows": "the transmitted fraction"}])
 
 
@@ -1265,6 +1278,9 @@ def main():
     ap.add_argument("--analysis", default=None, help="folder with the tables of interpret.py (default: analysis inside a given folder, then analysis_out)")
     ap.add_argument("--width", type=float, default=W, help="width of the main-text figures in inches (default 5.5)")
     ap.add_argument("--format", default=FMT, choices=("png", "pdf", "svg"), help="file format of the figures (default png)")
+    ap.add_argument("--design-photos", nargs=4, default=None, metavar="IMAGE",
+                    help="also draw main_design_photos, the design figure with four stimuli in panel a: the image that is run "
+                         "and its paired image for an animal pair, then the same for a scene pair")
     args = ap.parse_args()
     W, FMT = args.width, args.format
     os.makedirs(args.out, exist_ok=True)
@@ -1286,6 +1302,8 @@ def main():
     table_registers(swept, controls, args.out)
     table_preset_tests(swept, args.out)
     fig_main_design(args.out)
+    if args.design_photos:
+        fig_main_design(args.out, args.design_photos)
     fig_baseline(runs["baseline"], args.out)
     fig_main_registers(swept, controls, args.out)
     fig_main_two_kinds(swept, runs["probes"], args.out)
