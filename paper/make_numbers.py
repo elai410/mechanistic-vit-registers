@@ -630,6 +630,64 @@ if all(f"mmp.scene.{s}.ci" in V for s in SIZES) and "g" in SIZES:
     assert float(V["base.nat.toward.g"]) < float(V["base.nat.toward.S"]), "the text gives the value of ViT-g apart from the others, below them"
     assert all(float(V[f"unread.tf.{s}"]) < 0.02 for s in distilled), "the text says the register fraction stays small when most of the animal is erased"
 
+# ---------------------------------------------------------------------- the optional runs
+# dense.py (the register swap read on the patch outputs and by a patch head), reads.py and normalized.py.
+# Their keys exist only once the runs are stored under runs/screened (python extras.py store ...), so
+# without them this script writes the same numbers as before.
+for s in SIZES:
+    D = J(f"dense_{FOLDER[s]}_reg", "dense_results.json")
+    if D:
+        refc = D.get("reference", {})
+        assert refc.get("same_number_of_pairs") and refc.get("largest_difference", 1.0) <= 0.001, \
+            f"the dense run of ViT-{s} does not repeat the class-token fractions of the stored run: {refc}"
+        put(f"dense.pairs.{s}", f"{D['args']['pairs']:,}".replace(",", "{,}")); put(f"dense.check.{s}", f"{refc['largest_difference']:.4f}")
+        for kind, kn in (("swap_object", "animal"), ("swap_scene", "scene")):
+            for out, on in (("cls", "cls"), ("patch_same", "same"), ("patch_diff", "diff"), ("patch_all", "all")):
+                rows = D["used"][kind][out]
+                paired = rows["paired"]
+                est(f"dense.{on}.{kn}.{s}", paired); put(f"dense.{on}.{kn}.{s}.v", paired["verdict"])
+                put(f"dense.{on}.{kn}.spec.{s}", f(2 * paired["tf_minus_unrelated"])); put(f"dense.{on}.{kn}.spec.{s}.ci", ci(2 * paired["minus_unrelated_lo90"], 2 * paired["minus_unrelated_hi90"]))
+                for src in ("unrelated", "mean", "zero"):
+                    est(f"dense.{on}.{kn}.{src}.{s}", rows[src])
+                for src in ("paired", "unrelated", "mean", "zero"):
+                    put(f"dense.{on}.{kn}.{src}.cos.{s}", f(rows[src]["cos"], 3)); put(f"dense.{on}.{kn}.{src}.rel.{s}", f(rows[src]["rel"], 3)); put(f"dense.{on}.{kn}.{src}.moved.{s}", f(rows[src]["moved"], 3))
+            assert abs(D["used"][kind]["cls"]["paired"]["tf"] - float(pilot[s]["used"][kind]["reg"]["clamp"][0]["tf"])) <= 0.001, f"ViT-{s} {kind}: the class-token fraction of the dense run differs from the stored one"
+    for reg, D2 in (("reg", D), ("noreg", J(f"dense_{FOLDER[s]}_noreg", "dense_results.json"))):
+        if not D2:
+            continue
+        c = D2["clean"]["swap_scene"]
+        put(f"dense.clean.score.animal.{reg}.{s}", f(c["score_animal"], 2)); put(f"dense.clean.score.background.{reg}.{s}", f(c["score_background"], 2))
+        put(f"dense.clean.top.{reg}.{s}", f(100 * c["top_inside"], 0)); put(f"dense.clean.outlier.{reg}.{s}", f(100 * c["outlier_background"], 2)); put(f"dense.clean.cover.{reg}.{s}", f(100 * c["share_animal"], 0))
+        H = D2.get("head_readout", {}).get("swap_scene", {})
+        if H and "error" not in D2.get("patch_head", {}):
+            put(f"dense.head.train.{reg}.{s}", f(D2["patch_head"]["train_accuracy"], 3)); put(f"dense.head.images.{reg}.{s}", D2["patch_head"]["images"])
+            for cnd, row in H.items():
+                for what, short in (("animal", "animal"), ("background", "background"), ("same_as_clean", "same"), ("miou", "miou")):
+                    put(f"dense.head.{short}.{cnd}.{reg}.{s}", f(row[what], 3))
+                for what in ("animal", "background"):
+                    if what + "_minus_clean" in row:
+                        put(f"dense.head.{what}.{cnd}.diff.{reg}.{s}", points(row[what + "_minus_clean"]))
+                        put(f"dense.head.{what}.{cnd}.diff.{reg}.{s}.ci", f"[{points(row[what + '_minus_clean_lo90'])}, {points(row[what + '_minus_clean_hi90'])}]")
+    Rd = J(f"reads_{FOLDER[s]}_reg", "reads_results.json")
+    if Rd:
+        last = max(e["block"] for e in Rd["reads"]["reg0"])
+        put(f"reads.block.{s}", last + 1)
+        for source in list(Rd["reads"]):
+            rows = Rd["reads"][source]
+            e = next(e for e in rows if e["block"] == last)
+            put(f"reads.const.last.{s}.{source}", f(e["const"], 3)); put(f"reads.const.range.{s}.{source}", span([x["const"] for x in rows], 2))
+            put(f"reads.specific.last.{s}.{source}", f(e["rms_specific"], 2)); put(f"reads.mass.last.{s}.{source}", f(e["mass"], 2)); put(f"reads.scene.last.{s}.{source}", f(e["scene"], 2))
+    Nm = J(f"normalized_{FOLDER[s]}_reg", "normalized_results.json")
+    if Nm:
+        site = pilot[s]["stored"]["reg0"][-2]["site"]                    # the pre-output site, where the paper takes the constant share
+        for k in range(4):
+            e = next(e for e in Nm["tokens"]["measures"][f"reg{k}"] if e["site"] == site)
+            assert abs(e["stream"]["const"] - pilot[s]["stored"][f"reg{k}"][-2]["const_frac"]) < 0.002, \
+                f"ViT-{s} register {k}: the constant share on the stream differs between normalized.py and the stored run"
+            put(f"norm.stream.{s}.{k}", f(e["stream"]["const"])); put(f"norm.after.{s}.{k}", f(e["normalized"]["const"])); put(f"norm.trimmed.{s}.{k}", f(e["trimmed"]["const"]))
+            put(f"norm.topshare.{s}.{k}", f(100 * e["top_share"], 0)); put(f"norm.weight.top.{s}.{k}", f(e["ln_weight_top"], 2)); put(f"norm.weight.all.{s}.{k}", f(e["ln_weight_all"], 2))
+            put(f"norm.specific.after.{s}.{k}", f(e["normalized"]["rms_specific"], 2)); put(f"norm.specific.stream.{s}.{k}", f(e["stream"]["rms_specific"], 2))
+
 with open(os.path.join(OUT, "numbers.tex"), "w") as fh:
     fh.write("% Written by make_numbers.py from the saved results. Do not edit by hand: run the script again.\n")
     fh.write("\\makeatletter\n")

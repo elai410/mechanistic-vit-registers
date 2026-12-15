@@ -17,14 +17,16 @@ except linear heads and probes on frozen features.
 | `tokens.py` | Swaps one background token at a time: the map of where object information sits outside the object, dose curves, outliers, and whether attention, norm or similarity to CLS predict it. See "Single tokens" below. |
 | `normalized.py` | Takes the constant share of the class token, every register and a few patch tokens before and after the LayerNorm of the block that reads them, and without their largest dimensions. Nothing is intervened on. Optional; see `cluster/normalized_cell.py`. |
 | `reads.py` | Splits what the class token reads through attention by source, one register at a time, and takes the constant share and the size of the image-specific part of each read. Nothing is intervened on. Optional; see `cluster/extra_cell.py`. |
-| `dense.py` | Reads the register swap on the final patch tokens instead of the class token: registers held at the paired image, an unrelated image, their mean or zeros, read on the patches with identical pixels, the patches that differ and all patches. Also describes the clean patch outputs (similarity to the class token inside and outside the animal, norm outliers), for models with and without registers. Optional; see `cluster/extra_cell.py`. |
+| `dense.py` | Reads the register swap on the final patch tokens instead of the class token: registers held at the paired image, an unrelated image, their mean or zeros, read on the patches with identical pixels, the patches that differ and all patches. A linear head that names every patch (background, cat or dog) gives the same swap a dense task to be read on. Also describes the clean patch outputs (similarity to the class token inside and outside the animal, norm outliers), for models with and without registers. Optional; see "Optional runs" below. |
+| `run_extra.py` | Runs the three optional scripts for any set of model sizes on any machine and packs their results. `cluster/extra_cell.py` runs the same list on the cluster. |
+| `extras.py` | Checks what the optional runs sent back, stores the runs that pass under `runs/screened/`, and prints and tabulates what they show. No model is run. |
 | `gate.py` | Learns one gate per block and register on what CLS (or CLS and the patches) take from the registers, to find which reads the output needs. See "Learned read gates" below. |
 | `dream.py` | Changes the pixels of an image, within a small bound, so that its registers match another image's, and reads what CLS and the heads do. See "Steering the registers through the pixels" below. |
 | `figures.py` | Draws the paper's tables and figures from the saved results of any set of runs. |
 | `tex.py` | Writes a table as a LaTeX tabular; used by `figures.py`. |
 | `examples.py` | Draws example stimuli for the paper: a pair of each kind with its sham image and its matched image. No model is run. |
 | `test_sanity.py` | 52 invariants that must hold for any weights. Run it before trusting any number. |
-| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py`, `test_tokens.py`, `test_gate.py`, `test_dream.py`, `test_normalized.py`, `test_reads.py`, `test_dense.py` | 35, 24, 32, 26, 21, 16, 15, 12, 14, 7 and 12 checks, most on planted data, where the right answer is known. |
+| `test_baseline.py`, `test_probes.py`, `test_shortcut.py`, `test_mechanism.py`, `test_unread.py`, `test_tokens.py`, `test_gate.py`, `test_dream.py`, `test_normalized.py`, `test_reads.py`, `test_dense.py`, `test_extras.py` | 35, 24, 32, 26, 21, 16, 15, 12, 14, 7, 21 and 19 checks, most on planted data, where the right answer is known. |
 
 ## Status: what was and was not verified
 
@@ -244,12 +246,100 @@ maintenance window does not start.
   300 pairs and every fourth site. On an RTX A5000 the four took 48, 24, 70 and 29 minutes. The
   first run downloads about 4.5 GB of weights, and so does the last. Results are packed into
   `~/runs_G_results.zip` and `~/runs_G_arrays.zip`.
-- `cluster/extra_cell.py` is optional and has not been run on the cluster. It runs `dense.py` for all eight models and `normalized.py` and `reads.py` for the four models with registers, skips runs that have finished and can be run again when runs are added to its list. `cluster/normalized_cell.py` runs `normalized.py` alone.
+- `cluster/extra_cell.py` is optional and has not been run on the cluster. It runs `dense.py` for all eight models and `normalized.py` and `reads.py` for the four models with registers, skips runs that have finished and can be run again. Its list of runs is the one of `run_extra.py`. `cluster/normalized_cell.py` runs `normalized.py` alone. See "Optional runs" below for what to do with the results.
 - `cluster/giant_probes_cell.py` is optional too. It runs the linear probes for ViT-g/14 with and
   without registers at every third site, which includes the last two, and packs them into
   `~/runs_G_probes.zip`. It ran on Dec 14 in 9 and 7 minutes.
 
 The printed output of every step is also kept in `runs/logs/`.
+
+## Optional runs: the patch read-out, single reads, and the constant share after LayerNorm
+
+Every stored result reads a swap on the class token. Three scripts go further. None of them has
+run on real weights yet, so everything in this section is a procedure, not a result.
+
+| Script | Question | Per size |
+| --- | --- | --- |
+| `dense.py` | Do the final patch tokens take content from the registers, or do they only need the registers to be there? | with and without registers |
+| `reads.py` | What does the class token read from each register, after LayerNorm and the projections? | with registers |
+| `normalized.py` | Is a register that is nearly constant on the residual stream still nearly constant after the LayerNorm of the block that reads it? | with registers |
+
+**What `dense.py` measures.** The four registers are held from the first site on at the values of
+the paired image, of an unrelated image, at their mean over a calibration set, or at zero. Each
+run is read on the class token (which repeats `pilot.py`), on the patch tokens whose pixels are
+identical in the two images, on the patch tokens whose pixels differ, and on all patch tokens.
+For each it reports the transmitted fraction with its interval and verdict, the paired value
+minus the unrelated value, the squared movement over the squared distance of the pair, the
+movement over the squared norm of the clean output, and the cosine to the clean output.
+
+A dense task is read too. Every patch of a composite has a label: background, cat or dog, and
+none on the edge of the animal. A linear head on the final patch tokens is fitted on 800 clean
+training composites (16 animal patches and 16 background patches from each) and then frozen.
+For the clean run and for each of the four sources the script counts how many animal patches
+and background patches the head names correctly, how many patches keep the answer of the clean
+run, and the mean intersection over union. This is the patch-level counterpart of the label
+accuracies of `baseline.py` and `mechanism.py`. If the head cannot be fitted the run goes on
+without it and says so.
+
+For models without registers there is nothing to swap. The script then describes the clean patch
+outputs and gives the clean accuracy of the head, on the same images as for the model with
+registers.
+
+**Run them.** On the cluster, after the setup cell:
+
+```python
+exec(open(os.path.join(REPO, "cluster", "extra_cell.py")).read())
+```
+
+Set `EXTRA_SIZES = ["S", "B"]` or `EXTRA_ONLY = ["dense"]` before that line to run a part. The
+cell writes `~/runs_extra.zip`. On any other machine, from the repository folder:
+
+```bash
+pip install -r requirements.txt
+python run_extra.py --sizes S B        # or no argument for all four sizes
+```
+
+which writes `runs_extra.zip` in the folder it is started from. `python run_extra.py --smoke`
+runs the same command lines with random weights and synthetic images and needs no download.
+The dense runs take as many pairs as the stored run of `pilot.py` for the same model (1,000,
+1,000, 500 and 300), because the pairs are drawn from that number and a seed.
+
+Expected and not measured: a few minutes per model on an RTX A5000 for ViT-S, ViT-B and ViT-L,
+five to ten for ViT-g. Measured on two CPU cores with random weights: about 15 images per second
+for ViT-S and about 5 for ViT-B. A dense run at 1,000 pairs is about 17,000 images, so about
+20 minutes for ViT-S and about an hour for ViT-B on such a machine. ViT-L and ViT-g need a GPU.
+
+**Check and store what comes back.** Unpack the zip, then:
+
+```bash
+python extras.py check FOLDER      # FOLDER holds runs/dense_S_reg and so on
+python extras.py store FOLDER      # copies every accepted run to runs/screened/
+python extras.py show              # prints the tables and writes runs/screened/analysis/extra_*.csv
+```
+
+A dense run of a model with registers is accepted only if it repeats the stored run of
+`pilot.py`: the same image set, the same pairs and unrelated images, and class-token fractions
+within 0.001 of the stored ones. On a random model the two scripts agree pair by pair to the
+last digit. The check also recomputes every fraction from the per-pair values and tests that the
+two kinds of patches add up to all patches. A run whose patch head failed is still accepted.
+
+**Numbers for the report.** Once the runs are stored, `paper/make_numbers.py` writes their
+numbers under keys that begin with `dense.`, `reads.` and `norm.`, for example
+`dense.same.scene.L` (patches with identical pixels on scene pairs, with `.ci` and `.v`),
+`dense.same.scene.spec.L` (twice the paired value minus the unrelated value),
+`dense.all.scene.mean.cos.L`, `dense.head.animal.zero.diff.reg.L` (accuracy on animal patches
+with the registers at zero, minus clean, in points) and `norm.after.L.0`. It stops if a dense
+run does not repeat the stored class-token fractions, or if `normalized.py` and the stored run
+disagree on the constant share of a register on the stream. Without the optional runs it writes
+the same numbers as before.
+
+**How to read the result.** The question for the patch outputs is the one Section 4.1 of the
+report asks for labels. If the mean leaves the patch outputs and the answers of the head in
+place while zeros do not, the patch tokens need the registers to be there and not what they
+hold. If the paired image moves the patch outputs clearly more than an unrelated image does,
+the patch tokens read content from the registers. Read the patches with identical pixels
+first: in a scene pair they lie inside the animal and in an animal pair on the background, so a
+movement there is context that reached the patch and not its own pixels.
 
 ## How to read the pilot's output
 
@@ -625,7 +715,8 @@ a key that does not exist shows up as `??key??` in the PDF. It needs no GPU:
 python paper/make_numbers.py runs/screened paper/
 ```
 
-The two files it writes, `numbers.tex` and `numbers.json`, are not stored here.
+The two files it writes, `numbers.tex` and `numbers.json`, are not stored here. Keys for the
+optional runs appear once those runs are stored (see "Optional runs" above).
 
 Some sentences of the report name a count or an exception, for example which of the eight
 checkpoints is the one whose background patches are not called negligible, or which runs

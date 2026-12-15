@@ -27,3 +27,7 @@ analysis_out/
 # Written by paper/make_numbers.py from the stored results; regenerate instead of storing
 paper/numbers.tex
 paper/numbers.json
+
+# Output of "python run_extra.py --smoke"
+runs_smoke/
+runs_extra.zip
