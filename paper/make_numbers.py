@@ -485,6 +485,7 @@ for r in table("shortcut_register_share.csv"):
         put(f"short.share.{s}", f(float(r["register share of the route"]))); put(f"short.share.{s}.ci", ci(float(r["lo90"]), float(r["hi90"])))
         put(f"short.fall.{s}", f(float(r["fall of the pull as a share of itself"]), 2)); put(f"short.pull.{s}", f(float(r["pull, clean"]), 2))
         put(f"short.worst.{s}", f(float(r["worst group, clean"]))); put(f"short.worst.mean.{s}", f(float(r["worst group, mean registers"])))
+TOKDOSE = []                                                             # every set of background tokens swapped at one site
 for s in "SBL":
     for box in ("45", "62", "80"):
         C = J(f"control_box{box}_{s}_reg", "pilot_results.json")
@@ -497,6 +498,18 @@ for s in "SBL":
         site = sorted(T["sites"], key=int)[-1]; m = T["sites"][site]
         put(f"tok.largest.{s}", f(m["map"]["largest"], 4)); put(f"tok.positions.{s}", T["positions"]["count"]); put(f"tok.site.{s}", site)
         put(f"tok.highnorm.{s}", f(100 * m["outliers"]["share_of_tokens"], 2))
+    for kind in ("reg", "noreg"):                                        # high-norm background tokens, with and without registers
+        T2 = J(f"tokens_{s}_{kind}", "tokens_results.json")
+        if not T2:
+            continue
+        m2 = T2["sites"][sorted(T2["sites"], key=int)[-1]]; o = m2["outliers"]      # the input of the last block
+        put(f"tok.out.share.{kind}.{s}", f(100 * o["share_of_tokens"], 1)); put(f"tok.out.pairs.{kind}.{s}", o["pairs_with_any"])
+        put("tok.pairs", T2["args"]["pairs"]); put("tok.outlier.z", f(T2["args"]["outlier_z"], 0))
+        assert T2["args"]["pairs"] == int(V["tok.pairs"]), "the text gives one number of pairs for the single-token runs"
+        if "mean_tf_outlier" in o:
+            put(f"tok.out.tf.{kind}.{s}", f(o["mean_tf_outlier"], 4)); put(f"tok.other.tf.{kind}.{s}", f(o["mean_tf_other"], 4))
+        est(f"tok.dose.norm16.{kind}.{s}", m2["dose"]["norm"]["16"], "value", nd=4); est(f"tok.dose.random16.{kind}.{s}", m2["dose"]["random"]["16"], "value", nd=4)
+        TOKDOSE.extend(e for site_ in T2["sites"].values() for rule in site_["dose"].values() for e in rule.values())
     D = J(f"dream_{s}_reg", "dream_results.json")
     if D:
         row = next(r for r in D["results"]["swap_object"]["rows"] if (r["region"], r["eps_255"], r["version"]) == ("background", 4.0, "pinned"))
@@ -506,6 +519,11 @@ for s in "SBL":
         put(f"dream.free.breed.{s}", f(100 * free["breed_changed"], 0)); put(f"dream.cls.moved.{s}", f(row["cls_moved"], 2)); put(f"dream.n.{s}", D["args"]["pairs"])
         put(f"dream.breed.{s}", f(100 * row["breed_changed"], 0))
 
+if TOKDOSE:                                                              # Section 4.6: no set of background tokens swapped at one site carries the animal
+    put("tok.dose.max", f(max(e["value"] for e in TOKDOSE), 3)); put("tok.dose.hi.max", f(max(e["hi90"] for e in TOKDOSE), 3))
+    assert max(e["hi90"] for e in TOKDOSE) < 0.02, "the text says every such set stays below the bound for a negligible fraction"
+    assert all(float(V[f"tok.out.share.noreg.{s}"]) > 3 * float(V[f"tok.out.share.reg.{s}"]) for s in "SBL"), "the text says registers remove most high-norm background tokens"
+
 # ---------------------------------------------------------------- compute
 total = 0.0
 for folder in sorted(os.listdir(ROOT)):
@@ -514,6 +532,32 @@ for folder in sorted(os.listdir(ROOT)):
             total += float(json.load(open(os.path.join(ROOT, folder, name))).get("minutes", 0.0) or 0.0)
 put("compute.hours", f(total / 60, 1)); put("compute.gpu", pilot["S"]["run"]["device"].replace("NVIDIA ", ""))
 put("soft.torch", pilot["S"]["run"]["torch"].split("+")[0]); put("soft.timm", pilot["S"]["run"]["timm"])
+
+# ---------------------------------------------------------------- sentences of the final draft that the numbers must bear out
+def triple(key):
+    """A number with its interval, read back from the strings that go into the paper."""
+    clean = lambda t: t.replace("\\ensuremath{-}", "-")
+    lo, hi = clean(V[key + ".ci"]).strip("[]").split(",")
+    return float(clean(V[key])), float(lo), float(hi)
+
+
+distilled = [s for s in SIZES if s != "g"]
+if all(f"mmp.scene.{s}.ci" in V for s in SIZES) and "g" in SIZES:
+    bound = float(V["mmp.scene.bound"])
+    for s in SIZES:                                                      # the controls table and Section 4.3
+        _, lo, hi = triple(f"mmp.scene.{s}")
+        assert max(abs(lo), abs(hi)) <= bound + 1e-9, f"the text says the matched image differs from the paired image by at most {bound} in every model, found {lo}, {hi} for {s}"
+        _, lo, hi = triple(f"twice.scene.{s}")
+        assert lo <= 0 <= hi, f"the text says the paired value minus twice the unrelated value includes zero in every model, found {lo}, {hi} for {s}"
+        for key, what in (("minus.scene", "an unrelated image"), ("regminusfour.scene", "four ordinary tokens")):
+            _, lo, hi = triple(f"{key}.{s}")
+            if s in distilled:
+                assert lo > 0, f"the text says the registers exceed {what} in the distilled models, found {lo}, {hi} for {s}"
+            else:
+                assert lo <= 0 <= hi, f"the text says the registers do not exceed {what} in ViT-g, found {lo}, {hi}"
+    # Section 4.5: the last block writes most of the animal in the two small models, and little in ViT-g
+    assert all(triple(f"cls.animal.{s}")[2] < 0.5 for s in ("S", "B")), "the text says the last block writes most of the animal into the output in ViT-S and ViT-B"
+    assert triple("cls.animal.g")[1] > 0.85 and float(V["cls.noreg.animal.g"]) > 0.85, "the text says the class token of ViT-g is nearly final before its last block"
 
 with open(os.path.join(OUT, "numbers.tex"), "w") as fh:
     fh.write("% Written by make_numbers.py from the saved results. Do not edit by hand: run the script again.\n")
