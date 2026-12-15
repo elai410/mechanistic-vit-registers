@@ -56,6 +56,14 @@ any of them is 1.3e-6. The pilot without registers at ViT-g/14 was kept out of `
 until its route check had run, and is stored now. Its route check drew its own 200 pairs,
 which are not the first 200 of the 300 pairs of the main run.
 
+**On pretrained weights (RTX 5000 Ada Generation, 2026-12-15):** the three optional scripts ran
+for all four sizes at commit `a105900`: `dense.py` with and without registers, and `reads.py`
+and `normalized.py` with registers. All 16 runs passed `extras.py check` and are stored in
+`runs/screened` (`dense_*`, `reads_*`, `normalized_*`). Every dense run with registers used the
+pairs and unrelated images of the stored pilot run and repeats its class-token fractions to
+within 1e-5. `normalized.py` repeats the stored constant share of every register on the stream
+to four decimals. See "Optional runs" below for what the runs showed.
+
 **Offline only, with random weights or stand-in images:** the test suites (`test_*.py`). They
 check the machinery, not the results.
 
@@ -246,7 +254,7 @@ maintenance window does not start.
   300 pairs and every fourth site. On an RTX A5000 the four took 48, 24, 70 and 29 minutes. The
   first run downloads about 4.5 GB of weights, and so does the last. Results are packed into
   `~/runs_G_results.zip` and `~/runs_G_arrays.zip`.
-- `cluster/extra_cell.py` is optional and has not been run on the cluster. It runs `dense.py` for all eight models and `normalized.py` and `reads.py` for the four models with registers, skips runs that have finished and can be run again. Its list of runs is the one of `run_extra.py`. `cluster/normalized_cell.py` runs `normalized.py` alone. See "Optional runs" below for what to do with the results.
+- `cluster/extra_cell.py` is optional. It ran on Dec 15 on an RTX 5000 Ada Generation, 16 runs in about 12 minutes. It runs `dense.py` for all eight models and `normalized.py` and `reads.py` for the four models with registers, skips runs that have finished and can be run again. Its list of runs is the one of `run_extra.py`. `cluster/normalized_cell.py` runs `normalized.py` alone. See "Optional runs" below for what to do with the results.
 - `cluster/giant_probes_cell.py` is optional too. It runs the linear probes for ViT-g/14 with and
   without registers at every third site, which includes the last two, and packs them into
   `~/runs_G_probes.zip`. It ran on Dec 14 in 9 and 7 minutes.
@@ -255,8 +263,9 @@ The printed output of every step is also kept in `runs/logs/`.
 
 ## Optional runs: the patch read-out, single reads, and the constant share after LayerNorm
 
-Every stored result reads a swap on the class token. Three scripts go further. None of them has
-run on real weights yet, so everything in this section is a procedure, not a result.
+Every other stored result reads a swap on the class token. Three scripts go further. They ran
+for all four sizes on 2026-12-15 and every run passed the check described below. What they
+showed is at the end of this section.
 
 | Script | Question | Per size |
 | --- | --- | --- |
@@ -304,8 +313,9 @@ runs the same command lines with random weights and synthetic images and needs n
 The dense runs take as many pairs as the stored run of `pilot.py` for the same model (1,000,
 1,000, 500 and 300), because the pairs are drawn from that number and a seed.
 
-Expected and not measured: a few minutes per model on an RTX A5000 for ViT-S, ViT-B and ViT-L,
-five to ten for ViT-g. Measured on two CPU cores with random weights: about 15 images per second
+Measured on an RTX 5000 Ada Generation, in seconds for ViT-S, ViT-B, ViT-L and ViT-g: `dense.py`
+with registers 27, 54, 89 and 193, without registers 12, 19, 33 and 76, `reads.py` 9, 12, 26
+and 73, `normalized.py` 7, 10, 25 and 70. Measured on two CPU cores with random weights: about 15 images per second
 for ViT-S and about 5 for ViT-B. A dense run at 1,000 pairs is about 17,000 images, so about
 20 minutes for ViT-S and about an hour for ViT-B on such a machine. ViT-L and ViT-g need a GPU.
 
@@ -340,6 +350,35 @@ hold. If the paired image moves the patch outputs clearly more than an unrelated
 the patch tokens read content from the registers. Read the patches with identical pixels
 first: in a scene pair they lie inside the animal and in an animal pair on the background, so a
 movement there is context that reached the patch and not its own pixels.
+
+**What the runs showed (2026-12-15).** These analyses were not fixed in advance and are
+exploratory. Every number below is printed by `python extras.py show` or stands in
+`runs/screened/analysis/extra_*.csv`. Models are listed as ViT-S, ViT-B, ViT-L, ViT-g.
+
+- *The patch tokens need the registers to be there.* On clean images the patch head names 0.987
+  to 0.996 of the animal patches correctly. With the registers of the paired image, of an
+  unrelated image or at their mean, that accuracy changes by less than 0.2 points and at least
+  0.999 of the patches keep their answer. With the registers at zero it falls to 0.10, 0.80,
+  0.00 and 0.03 on the images of the scene pairs (0.10, 0.80, 0.00 and 0.04 on those of the
+  animal pairs), while the background patches are still named correctly. This is the
+  pattern of `baseline.py` and `mechanism.py` on the class token, now on a patch-level task.
+- *The patch outputs also take content from the registers.* On the patches with identical
+  pixels, the registers of the paired image move the output 0.132, 0.124, 0.110 and 0.011 of the
+  way on animal pairs and 0.142, 0.112, 0.117 and 0.032 on scene pairs. Twice the paired value
+  minus the unrelated value is 0.127, 0.078, 0.037 and -0.015 on animal pairs and 0.137, 0.101,
+  0.090 and 0.020 on scene pairs. Its 90% interval lies above zero in ViT-S and ViT-B for both
+  kinds of pairs and in ViT-L for scene pairs. On the class token of the same runs, animal pairs
+  give 0.005, 0.005, 0.008 and 0.003. The patch head, as said above, answers the same.
+- *The constant share after LayerNorm.* At the pre-output site, 9 of the 16 registers are more
+  than 85% constant on the stream and 8 of them stay so after the LayerNorm a block reads
+  through. The one that does not is register 1 of ViT-L (0.898 on the stream, 0.821 after).
+- *Single reads.* In the last block, what the class token reads from the four registers
+  together is 0.91, 0.91, 0.90 and 0.54 constant.
+- *Clean patch outputs.* The cosine similarity of an animal patch to the class token is higher
+  with registers in ViT-S, ViT-B and ViT-g (0.54, 0.48 and 0.40 against 0.39, 0.25 and 0.09)
+  and low either way in ViT-L (0.04 against 0.06). The count of norm outliers in `dense.py` is
+  taken after the final LayerNorm, where it is near zero in every model. It says nothing about
+  the high-norm tokens of the residual stream, which `tokens.py` measures.
 
 ## How to read the pilot's output
 
