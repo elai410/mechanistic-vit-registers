@@ -4,7 +4,7 @@
     python figures.py runs/pilot_S_reg runs/baseline_S_reg --out figures
     python figures.py runs/screened --out figures --format pdf --width 6.75
 
-Each folder is searched for the results files of pilot.py, baseline.py, probes.py and mechanism.py.
+Each folder is searched for the results files of pilot.py, baseline.py, probes.py, mechanism.py and dense.py.
 Folders named routecheck... repeat a run on the other route and are left out. Folders named
 control_... hold the control runs of cluster/controls_cell.py. Nothing is recomputed: every
 number drawn here was printed by the run that made it, except in main_depth, which draws a
@@ -21,6 +21,8 @@ Figures for the main text, 5.5 in wide (--width), smallest type 7 pt:
     main_patches           patches with identical pixels: what is stored in them and what they pass on
     main_remove_replace    breed accuracy when the register part of CLS's attention is removed or replaced
     main_controls          the register result at three sizes of the animal (needs the control runs)
+    main_summary           one row for a short report: each register alone against its constant share and against a
+                           breed probe on it, and the register swap read on the class token and on the patch outputs
 
 Figures with every depth and every model, a page each (7.2 to 7.9 in wide):
     detail_stored          what each token holds: constant share, object and scene shares
@@ -145,9 +147,9 @@ def matched_run(key: Tuple[str, bool], run: Dict, controls: Dict) -> Optional[Di
 
 
 def find_runs(paths: Sequence[str], skip: Sequence[str]) -> Dict[str, Dict[Tuple, Dict]]:
-    """{'pilot' | 'baseline' | 'probes' | 'mechanism': {(size, registers): results}, 'control': {(size, box): results}}."""
+    """{'pilot' | 'baseline' | 'probes' | 'mechanism' | 'dense': {(size, registers): results}, 'control': {(size, box): results}}."""
     kinds = {"pilot_results.json": "pilot", "baseline_results.json": "baseline", "probes_results.json": "probes",
-             "mechanism_results.json": "mechanism"}
+             "mechanism_results.json": "mechanism", "dense_results.json": "dense"}
     found: Dict[str, Dict[Tuple, Dict]] = {k: {} for k in list(kinds.values()) + ["control"]}
     where: Dict[Tuple, str] = {}
     for root in paths:
@@ -902,6 +904,94 @@ def fig_main_two_kinds(pilot: Dict, probes: Dict, out: str):
     save(fig, out, "main_two_kinds", [{k: v for k, v in r.items() if k != "y"} for r in rows])
 
 
+def fig_main_summary(pilot: Dict, probes: Dict, dense: Dict, out: str):
+    """Three analyses in one row, for a report with little room.
+
+    a, b: each register held alone at the paired image's values. The scene it passes on to the class token, against its
+    constant share one recorded site before the output, and against the accuracy of a breed probe on it at that site.
+    c: all four registers held, read on the class token and on the patch outputs at positions whose pixels are identical
+    in the two images of a pair. Panels a and b need the pilot and probe runs, panel c the runs of dense.py.
+    """
+    keys = [k for k in pilot if k[1] and k in probes and "stored" in pilot[k] and "reg0" in pilot[k].get("used_extras", {}).get("swap_scene", {})]
+    dkeys = [k for k in dense if k[1] and all(o in dense[k].get("used", {}).get(s, {}) for s in SWAPS for o in ("cls", "patch_same"))]
+    if not keys or not dkeys:
+        return
+    rows = []
+    for key in keys:
+        R, P = pilot[key], probes[key]
+        for g in sorted((g for g in R["stored"] if g[:3] == "reg" and g[3:].isdigit()), key=lambda g: int(g[3:])):
+            t = R["used_extras"]["swap_scene"].get(g)
+            site = R["stored"][g][-2]["site"]                            # the last recorded site that a block still reads
+            p = next((e for e in P["probes"]["breed"].get(g, []) if e["site"] == site), None)
+            if t is None or p is None:
+                continue
+            rows.append({"panel": "a, b", "model": model_label(key), "size": key[0], "register": int(g[3:]), "site": site,
+                         "constant_share": R["stored"][g][-2]["const_frac"], "breed_probe_accuracy": p["acc"],
+                         "scene_tf_alone": t["tf"], "lo90": t["lo90"], "hi90": t["hi90"]})
+    top, bottom, left, right, tall, wide, mid_ab, mid_bc = 0.30, 0.90, 0.50, 0.30, 1.14, 1.31, 0.12, 0.60
+    fig, place = canvas(top + tall + bottom)
+    ax_a, ax_b = place(left, bottom, wide, tall), place(left + wide + mid_ab, bottom, wide, tall)
+    ax_c = place(left + 2 * wide + mid_ab + mid_bc, bottom, wide, tall)
+
+    def head(ax, letter, text):
+        for s, dx, kw in ((letter, 0, dict(fontsize=9, fontweight="bold")), (text, 11, dict(fontsize=8))):
+            ax.annotate(s, xy=(0, 1), xycoords="axes fraction", xytext=(dx, 6), textcoords="offset points", ha="left", va="bottom",
+                        color=INK, annotation_clip=False, **kw)
+
+    ceiling = 1.10 * max(r["hi90"] for r in rows)
+    for ax, field in ((ax_a, "constant_share"), (ax_b, "breed_probe_accuracy")):
+        for r in sorted(rows, key=lambda r: -r["constant_share"]):       # the registers that vary are drawn last, on top
+            nearly = r["constant_share"] > NEARLY_CONSTANT
+            estimate(ax, r[field], r["scene_tf_alone"], r["lo90"], r["hi90"], INK if nearly else ORANGE, SIZE_MARK[r["size"]], zorder=3 if nearly else 5)
+        ax.set_ylim(-0.007, ceiling)
+        ax.grid(True, axis="x")
+    ax_a.set_xlim(0.45, 1.04); ax_a.set_xticks([0.5, 0.75, 1.0]); ax_a.set_xticklabels(["0.5", "0.75", "1"])
+    ax_b.set_xlim(-0.04, 1.0); ax_b.set_xticks([0, 0.5, 1.0]); ax_b.set_xticklabels(["0", "0.5", "1"])
+    ax_a.axvline(NEARLY_CONSTANT, color=INK2, lw=1.0, ls=(0, (1, 2)), zorder=1.5)
+    ax_a.annotate(f"{NEARLY_CONSTANT:.2f}", xy=(NEARLY_CONSTANT, 1), xycoords=("data", "axes fraction"), xytext=(-2, -2), textcoords="offset points",
+                  ha="right", va="top", fontsize=SMALL, color=INK2)
+    ax_a.set_xlabel("constant share"); ax_b.set_xlabel("breed probe accuracy")
+    ax_a.set_ylabel("scene passed on")
+    ax_b.tick_params(labelleft=False)
+    head(ax_a, "a", "each register alone"); head(ax_b, "b", "the same registers")
+
+    series = [("cls", "[CLS] embedding", BLUE, "o", True), ("patch_same", "patch outputs, identical pixels", INK, "D", False)]
+    step, high = len(dkeys) + 0.9, 0.06
+    for gi, swap in enumerate(SWAPS):
+        for xi, key in enumerate(dkeys):
+            for (o, name, color, mark, filled), dx in zip(series, (-0.18, 0.18)):
+                r = dense[key]["used"][swap][o]["paired"]
+                estimate(ax_c, gi * step + xi + dx, r["tf"], r["lo90"], r["hi90"], color, mark, filled)
+                high = max(high, r["hi90"])
+                rows.append({"panel": "c", "model": model_label(key), "size": key[0], "pair": SWAPS[swap], "read_on": name,
+                             "tf": r["tf"], "lo90": r["lo90"], "hi90": r["hi90"]})
+        ax_c.annotate("animal pairs" if swap == "swap_object" else "scene pairs", xy=(gi * step + (len(dkeys) - 1) / 2, 0), xycoords=("data", "axes fraction"),
+                      xytext=(0, -19), textcoords="offset points", ha="center", va="top", fontsize=SMALL, color=INK2, annotation_clip=False)
+    ax_c.set_xlim(-0.7, step + len(dkeys) - 0.3)
+    ax_c.set_xticks([gi * step + xi for gi in range(len(SWAPS)) for xi in range(len(dkeys))])
+    ax_c.set_xticklabels([k[0] for _ in SWAPS for k in dkeys])
+    ax_c.tick_params(axis="x", length=0)
+    ax_c.set_ylim(-0.012, high * 1.08)
+    ax_c.set_ylabel("transmitted fraction")
+    reference(ax_c, 0.05, "0.05"); reference(ax_c, 0.02, "0.02")
+    head(ax_c, "c", "all four registers")
+
+    gray = "#8a8a8a"
+    sizes = list(dict.fromkeys(r["size"] for r in rows if r["panel"] == "a, b"))
+    inch = (W / 5.5) / fig.get_size_inches()[1]
+    for handles, labels, y in (([plt.Line2D([], [], color=gray, lw=0, marker=SIZE_MARK[s], ms=MS + 1.0, mfc=gray, mec=SURFACE, mew=RING) for s in sizes],
+                                [f"ViT-{s}" for s in sizes], 0.21),
+                               ([key_patch(INK), key_patch(ORANGE)], ["nearly constant register", "varying register"], 0.05)):
+        leg = fig.legend(handles, labels, loc="lower left", bbox_to_anchor=(left / 5.5, y * inch), ncol=len(labels), frameon=False, handlelength=1.2,
+                         columnspacing=1.2, handletextpad=0.4, borderaxespad=0, borderpad=0)
+        leg._legend_box.align = "left"
+    leg = fig.legend([key_mark(c, m, f, lw=0) for _, _, c, m, f in series] + [bounds_key()], [n for _, n, _, _, _ in series] + ["preset bounds"], loc="lower left",
+                     bbox_to_anchor=((left + 2 * wide + mid_ab + mid_bc - 0.30) / 5.5, 0.05 * inch), ncol=1, frameon=False, handlelength=1.4, handletextpad=0.5,
+                     borderaxespad=0, borderpad=0, labelspacing=0.3)
+    leg._legend_box.align = "left"
+    save(fig, out, "main_summary", rows)
+
+
 def fig_main_design(out: str, photos: Optional[Sequence[str]] = None):
     """The design in one picture: the two kinds of image pair, the swap of one token group, and the transmitted fraction.
 
@@ -1311,6 +1401,7 @@ def main():
     fig_main_patches(swept, runs["probes"], args.out)
     fig_main_remove_replace(runs["mechanism"], args.out)
     fig_main_controls(controls, args.out)
+    fig_main_summary(swept, runs["probes"], runs["dense"], args.out)
     fig_stored(stored, args.out)
     fig_probes(runs["probes"], args.out)
     fig_used(swept, args.out)

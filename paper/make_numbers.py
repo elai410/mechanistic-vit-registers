@@ -100,6 +100,16 @@ put("n.cutouts", R["fbx"]["F"]); put("n.cats", R["fbx"]["cats"]); put("n.dogs", 
 put("n.images", f"{R['fbx']['F'] * R['fbx']['B']:,}"); put("n.breeds", len(breeds))
 put("patch.animal", f(R["fbx"]["fg_interior_patches_mean"], 1)); put("patch.common", R["fbx"]["bg_common_patches"])
 put("patch.animal.share", f(100 * R["fbx"]["fg_interior_patches_mean"] / 256, 0))
+# Composition of the grid, for the table of dataset statistics. Scene numbers follow fbx.DEFAULT_SCENES: 0 to 4 are indoor categories, 5 to 9 outdoor.
+per_scene = [sum(e["scene"] == c for e in R["scene_head"]["by_plate"]) for c in range(10)]
+assert sum(per_scene) == R["fbx"]["B"] and all(per_scene), "every plate has one of the ten scene categories, and every category has a plate"
+put("n.scenes", len(per_scene)); put("n.plates.indoor", sum(per_scene[:5])); put("n.plates.outdoor", sum(per_scene[5:]))
+put("n.plates.percat", f"{min(per_scene)} to {max(per_scene)}")
+put("patch.background", f(R["fbx"]["bg_pure_patches_mean"], 1))
+put("patch.outline", f(256 - R["fbx"]["fg_interior_patches_mean"] - R["fbx"]["bg_pure_patches_mean"], 1))
+# Distinct pairs that the grid holds: one cat and one dog on one plate; one animal on two plates of different categories.
+put("n.pairs.animal.possible", f"{R['fbx']['cats'] * R['fbx']['dogs'] * R['fbx']['B']:,}")
+put("n.pairs.scene.possible", f"{R['fbx']['F'] * sum(per_scene[i] * per_scene[j] for i in range(10) for j in range(i + 1, 10)):,}")
 if probes["S"]:
     n = probes["S"]["n"]
     put("n.train.images", f"{n['train_images']:,}"); put("n.train.cutouts", n["train_cutouts"]); put("n.train.plates", n["train_plates"])

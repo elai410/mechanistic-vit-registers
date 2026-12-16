@@ -706,6 +706,7 @@ changes it) and use no type smaller than 7 pt.
 | `main_patches.png` | patches with identical pixels: the breed stored in background patches, and what such patches pass on, with and without registers |
 | `main_remove_replace.png` | breed accuracy when the register part of CLS's attention update is removed or replaced |
 | `main_controls.png` | the register result at three sizes of the animal (drawn once the control runs exist) |
+| `main_summary.png` | one row for a short report: each register alone against its constant share and against a breed probe on it, and the register swap read on the class token and on the patch outputs (needs the probe runs and the runs of `dense.py`) |
 
 Where ViT-g is drawn beside the smaller models, `main_registers`, `main_two_kinds` and
 `main_remove_replace` carry one line of small print on training: ViT-g is trained from
@@ -754,8 +755,9 @@ a key that does not exist shows up as `??key??` in the PDF. It needs no GPU:
 python paper/make_numbers.py runs/screened paper/
 ```
 
-The two files it writes, `numbers.tex` and `numbers.json`, are not stored here. Keys for the
-optional runs appear once those runs are stored (see "Optional runs" above).
+The two files it writes, `numbers.tex` and `numbers.json`, are stored in `paper/` as a
+reference: running the command again must leave them unchanged. Keys for the optional runs
+appear once those runs are stored (see "Optional runs" above).
 
 Some sentences of the report name a count or an exception, for example which of the eight
 checkpoints is the one whose background patches are not called negligible, or which runs
