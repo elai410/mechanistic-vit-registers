@@ -60,15 +60,21 @@ one out. All intervals come from a seeded bootstrap, so the output is the same o
 | In the report | Experiment script | Stored results (`runs/screened/`) | Analysis that reads them |
 | --- | --- | --- | --- |
 | Table 1, dataset statistics | `fbx.py` (stimuli), run by `pilot.py` | `pilot_*/pilot_results.json` | `paper/make_numbers.py` |
-| Table 2, baselines B1 and B2 (replacement, zeros) | `baseline.py` | `baseline_*_reg/` | `figures.py` (`table_baseline`, `main_baseline`) |
+| Table 2, baselines B1 and B2 (replacement, zeros); Table 6 | `baseline.py` | `baseline_*_reg/` | `figures.py` (`table_baseline`, `main_baseline`) |
 | Table 2, baseline B3 (linear probes) | `probes.py` | `probes_*/` | `figures.py` (`detail_probes`) |
 | Table 2, baseline B4 (attention) and transmitted fractions | `pilot.py` | `pilot_*/pilot_results.json`, `pilot_arrays.npz` (per pair) | `interpret.py`, `figures.py` (`main_registers`) |
 | Table 3, source of the registers, token groups, models without registers | `pilot.py` | `pilot_*_reg/`, `pilot_*_noreg/`, `control_box62_*` | `interpret.py`, `figures.py` (`main_patches`, `table_matched`) |
 | Table 3, size of the animal | `pilot.py --box-frac` (`cluster/controls_cell.py`) | `control_box45_*`, `control_box80_*` | `figures.py` (`main_controls`) |
-| Table 3 and Figure 2c, patch outputs | `dense.py` | `dense_*/` | `extras.py show`, `figures.py` (`main_summary`) |
-| Figure 2a and 2b, single registers | `pilot.py`, `probes.py` | `pilot_*_reg/`, `probes_*_reg/` | `figures.py` (`main_summary`, `main_two_kinds`) |
-| Section 5.3, erased animal (unread or backup copy) | `unread.py` | `unread_*/` | `paper/make_numbers.py` |
-| Appendix: edits of what `[CLS]` reads, gates, shortcut head, single tokens, steering, LayerNorm, single reads | `mechanism.py`, `gate.py`, `shortcut.py`, `tokens.py`, `dream.py`, `normalized.py`, `reads.py` | folders of the same names | `interpret.py`, `extras.py show`, `paper/make_numbers.py` |
+| Table 3, Figure 2c and Table 8, patch outputs | `dense.py` | `dense_*/` | `extras.py show`, `figures.py` (`main_summary`) |
+| Figure 2a, 2b and Table 7, single registers | `pilot.py`, `probes.py`, `normalized.py` | `pilot_*_reg/`, `probes_*_reg/`, `normalized_*_reg/` | `figures.py` (`main_summary`, `table_registers`), `extras.py show` |
+| Section 5.3 and Appendix C, erased animal (unread or backup copy) | `unread.py` | `unread_*/` | `paper/make_numbers.py` |
+| Table 4 and Section 5.4, edits of what `[CLS]` reads from the registers | `mechanism.py` | `mechanism_*_reg/` | `interpret.py`, `figures.py` (`main_remove_replace`) |
+| Table 4 and Section 5.4, learned gates | `gate.py` | `gate_*_reg/` | `paper/make_numbers.py` |
+| Section 5.4 and Figure 4, attention and depth | `pilot.py`, `mechanism.py` | `analysis/reads_by_depth.csv` (written by `interpret.py`) | `figures.py` (`main_depth`) |
+| Section 5.4, steering the registers through the pixels | `dream.py` | `dream_*_reg/` | `paper/make_numbers.py` |
+| Table 5, tests fixed in advance | the scripts above | the folders above | `figures.py` (`table_preset_tests`) |
+| Appendix D: shortcut head, single background tokens, single reads | `shortcut.py`, `tokens.py`, `reads.py` | folders of the same names | `interpret.py`, `extras.py show`, `paper/make_numbers.py` |
+| Figures 1 and 3, example stimuli | `examples.py` | not stored: they show photographs from the two datasets | |
 
 Folder names are `<script>_<size>_<reg|noreg>`, for example `pilot_L_reg`. Each holds the
 results as JSON, with the command-line arguments, the software versions, the GPU and the git
@@ -185,3 +191,142 @@ of gates on a frozen model).
 
 The datasets are not redistributed here. Oxford-IIIT Pet and Places365 are downloaded by the
 scripts under their own terms.
+
+## 7. Results beyond the report
+
+The report keeps its appendix to what a reader needs to check the main text. The results below
+belong to the project and are left out of the report. Every number is in `paper/numbers.json`
+under the keys given in brackets, and `python paper/make_numbers.py runs/screened paper`
+rebuilds it from the stored runs. Brackets after a value are 90% intervals.
+
+### 7.1 Implementation checks in detail
+
+Every run checks three things: overwriting a token group with its own values leaves the output
+unchanged; holding the patches that differ, from the first site on, gives a transmitted
+fraction of exactly 1; and an intervened run that starts from recorded activations (the fast
+route, used for speed) agrees with a full forward pass. The tolerance of the last check is 1e-3
+times the mean absolute activation, and at least 1e-3.
+
+The last check failed in four runs, all of models without registers: `pilot.py` at ViT-B/14 and
+ViT-g/14, and `shortcut.py` at ViT-B/14 and ViT-L/14. The largest difference over all output
+tokens was 3.1e-3 to 5.2e-3 in three of them and 4.9e-2 in the pilot at ViT-g/14 (`check.*`).
+The check looks at every element of every output token, and a transmitted fraction reads the
+class token only, so a failure need not change any reported number. To test this, a route
+check ran one set of pairs through both routes, under a rule fixed before the first of them:
+the stored results stand if no transmitted fraction differs by more than 0.002.
+
+| Route check (200 pairs for the pilot runs) | Stored in `runs/screened/` |
+| --- | --- |
+| `pilot.py`, ViT-B/14 without registers | `routecheck_B_noreg_fast`, `routecheck_B_noreg_full` |
+| `pilot.py`, ViT-L/14 without registers (not flagged, checked as well) | `routecheck_L_noreg_fast`, `routecheck_L_noreg_full` |
+| `pilot.py`, ViT-g/14 without registers | `routecheck_G_noreg_fast`, `routecheck_G_noreg_full` |
+| `shortcut.py`, ViT-B/14 without registers | `routecheck_shortcut_B_noreg_fast`, `routecheck_shortcut_B_noreg_full` |
+| `shortcut.py`, ViT-L/14 without registers | `routecheck_shortcut_L_noreg_fast`, `routecheck_shortcut_L_noreg_full` |
+
+The routes agree in all five. The largest difference in any transmitted fraction is 1.3e-6
+(`route.diff.max`). For ViT-g/14 without registers the 200 pairs of the route check are a
+separate draw from the 300 pairs of the main run. Run in full, they give 0.005 [0.002, 0.010]
+for the animal through background patches and 0.095 [0.056, 0.144] for the scene through
+animal patches, against 0.007 [0.003, 0.012] and 0.074 [0.045, 0.109] in the main run. The
+intervals overlap. Under the preset rule the scene fraction is "used" in the route check and
+"present" in the main run.
+
+### 7.2 Where the embedding is formed
+
+Holding the `[CLS]` token at the values of the paired image at the input of every block leaves
+only the last block to write from the base image. The transmitted fraction then says how much
+of the output is in the `[CLS]` token before its last block (`cls.*`, from `pilot.py`).
+
+| `[CLS]` token held | ViT-S | ViT-B | ViT-L | ViT-g |
+| --- | --- | --- | --- | --- |
+| Animal pairs, with registers | 0.043 [0.037, 0.052] | 0.101 [0.090, 0.111] | 0.741 [0.707, 0.772] | 0.908 [0.893, 0.922] |
+| Animal pairs, without registers | 0.084 [0.078, 0.092] | 0.379 [0.350, 0.409] | 0.533 [0.500, 0.567] | 0.957 [0.950, 0.964] |
+| Scene pairs, with registers | 0.410 [0.369, 0.453] | 0.233 [0.204, 0.267] | 0.387 [0.340, 0.435] | 0.842 [0.825, 0.857] |
+| Scene pairs, without registers | 0.218 [0.196, 0.240] | 0.330 [0.292, 0.373] | 0.508 [0.467, 0.549] | 0.906 [0.892, 0.918] |
+
+In the two small models the last block writes most of the animal into the embedding. In ViT-g
+the embedding is nearly final before its last block, with or without registers. This is
+consistent with late reads mattering little in ViT-g, but it does not explain why earlier reads
+of its registers pass on nothing either.
+
+### 7.3 When the animal enters the registers
+
+At the pre-output site (the last start site of the interchange run), what varies in a register
+of the three smaller models follows mostly the scene: the scene accounts for 0.58 to 0.95 of the
+image-specific variance in 11 of their 12 registers. In ViT-S and ViT-B the animal is written in
+at the end. Across the last block the share of the animal in the image-specific variance rises
+in every register, on average from 0.10 to 0.41 in ViT-S and from 0.16 to 0.30 in ViT-B, and probe
+accuracy for the breed rises to between 0.71 and 0.86. No block reads the registers after that
+point, so in these two models a probe on the output registers is most accurate exactly where it
+says least about use. Lateness is not the general explanation. In ViT-g the breed can be read
+from every register, more than 10 points above the shuffled-label control, from site 12 of 40
+on, and still almost none of it is passed on (`time.*`, `r.animalshare.*`, `probe.breed.*`;
+`probes.py`, `interpret.py`).
+
+### 7.4 How stable the pooled fraction is
+
+The transmitted fraction pools over pairs. For the registers on scene pairs (`pp.*`, `rob.*`):
+
+| Registers, scene pairs | ViT-S | ViT-B | ViT-L | ViT-g |
+| --- | --- | --- | --- | --- |
+| Pooled fraction | 0.081 | 0.087 | 0.183 | 0.018 |
+| Median over pairs | 0.076 | 0.073 | 0.171 | 0.008 |
+| Pairs that move away from the paired image | 3% | 4% | 1% | 35% |
+| Share of the summed squared distance held by the most distant tenth of the pairs | 21% | 23% | 23% | 23% |
+| Lowest and highest fraction over the 29 base plates | 0.033 and 0.193 | 0.040 and 0.204 | 0.094 and 0.322 | -0.010 and 0.094 |
+| Pooled value with any one plate left out | 0.077 to 0.084 | 0.082 to 0.093 | 0.177 to 0.197 | 0.016 to 0.019 |
+
+With one plate left out only the pooled value was recomputed, not its interval.
+
+The size of the animal (`box.*`; `control_box45_*`, `control_box62_*`, `control_box80_*`):
+
+| Animal at | Patches inside the animal | Scene fraction, ViT-S | ViT-B | ViT-L | Largest animal fraction |
+| --- | --- | --- | --- | --- | --- |
+| 45% of the image side | 8.5 | 0.069 [0.057, 0.083] | 0.067 [0.052, 0.085] | 0.153 [0.123, 0.186] | 0.007 |
+| 62% (the main experiment) | 21.8 | 0.081 [0.067, 0.097] | 0.087 [0.067, 0.111] | 0.183 [0.152, 0.219] | 0.008 |
+| 80% | 43.7 | 0.088 [0.074, 0.104] | 0.092 [0.072, 0.118] | 0.200 [0.168, 0.238] | 0.010 |
+
+![Fractions passed on by the registers for three sizes of the animal](runs/screened/figures/main_controls.png)
+
+In absolute terms a register swap moves the embedding 2.6, 2.1 and 2.4 times as far for a change
+of scene as for a change of animal in ViT-S, ViT-B and ViT-L, although two animals lie 1.7 to 1.8
+times as far apart in the embedding as two scenes (`geo.*`).
+
+### 7.5 The baseline and the edits of the read, as figures
+
+![Baseline: change in accuracy when the registers are replaced](runs/screened/figures/main_baseline.png)
+
+Baseline: change in accuracy from clean when the four registers are replaced at the input of
+every block after the first, for both heads on photographs and on composites. The shaded band
+is the margin of one point fixed in advance. The mean, noise and another photograph's registers
+leave both heads flat. Zeros do not.
+
+![Removing what the class token reads from the registers against replacing it](runs/screened/figures/main_remove_replace.png)
+
+Removing what the `[CLS]` token reads from the registers against replacing it: breed accuracy
+on composites when the register part of the attention update of the `[CLS]` token is edited in
+the last 1, 2 or 4 blocks or in all blocks. Removing the read in the last block alone costs at
+most 2 points at any size (`mech.*`; Table 4 of the report gives the values for all blocks).
+
+### 7.6 The learned gains of the LayerNorm
+
+A block reads a token through its first LayerNorm. The rank correlation between the constant
+share of a register and the scene it passes on is -0.84 on the residual stream, -0.84 with the
+constant share taken after that LayerNorm, and -0.88 when the ten largest dimensions of each
+register are set to zero on the stream instead. The learned gains do not single out these
+dimensions in one direction. Relative to the mean absolute gain, the gain on the ten largest
+dimensions of a register is 0.52 to 0.89 half way through the blocks (sites 6, 6, 12, 20 in the
+four models). At the last two sites that were measured it is 0.89 to 1.85 in ViT-L and
+0.85 to 1.49 in ViT-g, above one in 14 of these 16 cases. In these late blocks the scaling down
+that Lappe and Giese (2025) show thus comes from the normalization and not from the gains
+(`norm.*`; `normalized.py`).
+
+### 7.7 Conditions that are stored and not reported
+
+| Stored in `runs/screened/` | What it holds beyond the report |
+| --- | --- |
+| `dream_*_reg/dream_results.json` | The steering test also with a bound of 8/255, with the perturbation limited to the animal instead of the background, on scene pairs, and for random noise of the same size and region. |
+| `gate_*_reg/gate_results.json` | The gates for penalties from 0.03 to 3 times the reference value (0.1 and 1 in ViT-L), and gates on the reads of the registers by the `[CLS]` token and all patch tokens together. |
+| `tokens_*/tokens_results.json` | Single background tokens swapped at two sites, alone and in sets of 4, 16, 64 and all, chosen at random, by norm and by the attention of the `[CLS]` token. |
+| `reads_*_reg/` | What the `[CLS]` token reads from each register in each block. |
+| `runs/screened/figures/` | `main_registers.png`, `main_patches.png` and `main_two_kinds.png`, the figures of the long draft. Figure 2 of the report (`main_summary.png`) shows their main content. |
