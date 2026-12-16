@@ -6,5 +6,6 @@ timm>=1.0.9
 numpy
 scipy
 scikit-learn
+pandas
 matplotlib
 pillow
