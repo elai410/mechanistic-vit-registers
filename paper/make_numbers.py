@@ -688,6 +688,256 @@ for s in SIZES:
             put(f"norm.topshare.{s}.{k}", f(100 * e["top_share"], 0)); put(f"norm.weight.top.{s}.{k}", f(e["ln_weight_top"], 2)); put(f"norm.weight.all.{s}.{k}", f(e["ln_weight_all"], 2))
             put(f"norm.specific.after.{s}.{k}", f(e["normalized"]["rms_specific"], 2)); put(f"norm.specific.stream.{s}.{k}", f(e["stream"]["rms_specific"], 2))
 
+# ---------------------------------------------------------------------- from the per-pair arrays
+# Checks of the transmitted fraction, the split of the unrelated image by its plate, and what the patch outputs,
+# the LayerNorm and the single reads add. Everything here is recomputed from the arrays and results that the runs
+# stored; nothing runs a model. Scene categories 0 to 4 are the indoor ones (DEFAULT_SCENES in fbx.py).
+def val(key):
+    """A number read back from the string that goes into the paper."""
+    return float(V[key].replace("\\ensuremath{-}", "-"))
+
+
+def arrays(*parts):
+    path = os.path.join(ROOT, *parts)
+    return np.load(path) if os.path.exists(path) else None
+
+
+def resample(slots, n, n_boot=2000, seed=0):
+    """Pair weights of the pigeonhole bootstrap: animals and plates are resampled, and a pair counts the product of its counts."""
+    rng = np.random.default_rng(seed)
+    spaces = {}
+    for k, a in slots:
+        spaces[k] = max(spaces.get(k, 0), int(a.max()) + 1)
+    for _ in range(n_boot):
+        counts = {k: rng.multinomial(size, np.full(size, 1.0 / size)) for k, size in spaces.items()}
+        w = np.ones(n)
+        for k, a in slots:
+            w = w * counts[k][a]
+        yield w
+
+
+def interval(stat, slots, n):
+    vals = np.array([stat(w) for w in resample(slots, n)], dtype=float)
+    vals = vals[~np.isnan(vals)]
+    return float(np.quantile(vals, 0.05)), float(np.quantile(vals, 0.95))
+
+
+def rule(lo, hi, bound=0.02, used=0.05):
+    """The verdict rule of the paper (stats.equivalence in the repository)."""
+    if -bound < lo and hi < bound:
+        return "negligible"
+    if lo >= used or hi <= -used:
+        return "used"
+    if lo >= bound or hi <= -bound:
+        return "present"
+    return "inconclusive"
+
+
+def pooled(num, den, w=None, m=None):
+    w = np.ones(len(den)) if w is None else w
+    m = np.ones(len(den), bool) if m is None else m
+    d = (w * den)[m].sum()
+    return (w * num)[m].sum() / d if d > 0 else np.nan
+
+
+def pair_slots(A, kind):
+    """The animals and plates a pair involves: what the bootstrap resamples."""
+    if kind == "swap_object":
+        return [("fg", A[f"{kind}/f_rec"]), ("fg", A[f"{kind}/f_don"]), ("bg", A[f"{kind}/b_rec"])]
+    return [("fg", A[f"{kind}/f_rec"]), ("bg", A[f"{kind}/b_rec"]), ("bg", A[f"{kind}/b_don"])]
+
+
+def plate_groups(cat, b_unrel, b_paired, b_base):
+    """How the plate of the unrelated image relates to the two plates of a scene pair."""
+    return {"samephoto": b_unrel == b_paired,
+            "samecat": (cat[b_unrel] == cat[b_paired]) & (b_unrel != b_paired),
+            "other": (cat[b_unrel] != cat[b_paired]) & (cat[b_unrel] != cat[b_base]),
+            "basecat": (cat[b_unrel] == cat[b_base]) & (b_unrel != b_base),
+            "basephoto": b_unrel == b_base}
+
+
+def plate_split(tag, s, cat, den, paired, unrel, slots, b_unrel, b_paired, b_base):
+    """Keys photo.<tag>.*: the unrelated image split by its plate, as a ratio to the paired value on the same pairs,
+    and one contrast with an interval: another photograph of the paired category against another photograph of the base category."""
+    groups = plate_groups(cat, b_unrel, b_paired, b_base)
+    for g, m in groups.items():
+        put(f"photo.{tag}.{g}.n.{s}", int(m.sum()))
+        put(f"photo.{tag}.{g}.{s}", f(pooled(unrel, den, m=m) / pooled(paired, den, m=m), 2))
+        put(f"photo.{tag}.{g}.tf.{s}", f(pooled(unrel, den, m=m)))
+    stat = lambda w: pooled(unrel, den, w, groups["samecat"]) - pooled(unrel, den, w, groups["basecat"])
+    lo, hi = interval(stat, slots, len(den))
+    put(f"photo.{tag}.cat.{s}", f(stat(np.ones(len(den))), sign=True)); put(f"photo.{tag}.cat.{s}.ci", ci(lo, hi, sign=True))
+    return groups, (stat(np.ones(len(den))), lo, hi)
+
+
+PA = {s: arrays(f"pilot_{FOLDER[s]}_reg", "pilot_arrays.npz") for s in SIZES}
+BOUNDS = ((0.01, 0.03), (0.02, 0.05), (0.03, 0.08), (0.05, 0.10))        # the second pair is the preset one
+if all(PA[s] is not None for s in SIZES):
+    # --- Appendix B: is the pooled fraction a fair summary of the pairs, and do the preset intervals survive taking
+    # the largest start site inside every resample?
+    shift, tested = 0.0, 0
+    for s in SIZES:
+        A, R = PA[s], pilot[s]
+        for kind, tag in NAME.items():
+            num, den = A[f"{kind}/reg/clamp/num"][0], A[f"{kind}/den"]
+            assert abs(num.sum() / den.sum() - R["used"][kind]["reg"]["clamp"][0]["tf"]) < 1e-6, f"ViT-{s} {kind}: the arrays do not give the stored fraction"
+            t = num / den
+            put(f"pp.median.{tag}.{s}", f(np.median(t))); put(f"pp.neg.{tag}.{s}", f(100 * (t < 0).mean(), 0))
+            put(f"pp.top.{tag}.{s}", f(100 * np.sort(den)[-max(1, len(den) // 10):].sum() / den.sum(), 0))
+        for kind, group in (("swap_object", "reg"), ("swap_scene", "reg"), ("swap_object", "pix_same")):   # the three preset tests
+            num, den = A[f"{kind}/{group}/clamp/num"], A[f"{kind}/den"]
+            entries = R["used"][kind][group]["clamp"][:-1]; n_sites = len(entries)
+            best = int(np.argmax([e["tf"] for e in entries]))
+            at, mx = [], []
+            for w in resample(pair_slots(A, kind), len(den)):
+                v = (num[:n_sites] * w).sum(1) / (w * den).sum()
+                at.append(v[best]); mx.append(v.max())
+            (lo_a, hi_a), (lo_m, hi_m) = np.quantile(at, [0.05, 0.95]), np.quantile(mx, [0.05, 0.95])
+            assert abs(lo_a - entries[best]["lo90"]) < 0.003 and abs(hi_a - entries[best]["hi90"]) < 0.003, f"ViT-{s} {kind} {group}: this bootstrap does not repeat the stored interval"
+            assert rule(lo_m, hi_m) == entries[best]["verdict"], f"ViT-{s} {kind} {group}: the verdict changes when the largest start site is taken inside every resample"
+            shift = max(shift, abs(lo_m - lo_a), abs(hi_m - hi_a)); tested += 1
+    put("metric.maxsite.shift", f(shift, 4)); put("metric.maxsite.n", tested)
+    assert shift < 0.001, "the text says that taking the largest start site inside every resample moves no interval limit by 0.001"
+    for s in SIZES:
+        assert abs(val(f"pp.median.scene.{s}") - val(f"reg.scene.{s}")) <= 0.015, "the text says the median over pairs is close to the pooled value"
+        assert val(f"pp.top.scene.{s}") < 25 and val(f"pp.top.animal.{s}") < 25, "the text says the most distant tenth of the pairs holds less than a quarter of the summed distance"
+    # other bounds: the sentence in Appendix B
+    verdicts = {(s, tag): [rule(pilot[s]["used"][kind]["reg"]["clamp"][0]["lo90"], pilot[s]["used"][kind]["reg"]["clamp"][0]["hi90"], a, b) for a, b in BOUNDS]
+                for s in SIZES for kind, tag in NAME.items()}
+    assert all(verdicts[(s, "animal")] == ["negligible"] * 4 for s in ("S", "B", "g")) and verdicts[("L", "animal")] == ["inconclusive", "negligible", "negligible", "negligible"], verdicts
+    assert verdicts[("L", "scene")] == ["used"] * 4 and all(verdicts[(s, "scene")] == ["used", "used", "present", "present"] for s in ("S", "B")), verdicts
+    assert verdicts[("g", "scene")] == ["inconclusive", "inconclusive", "negligible", "negligible"], verdicts
+    # --- Section 4.3 and Appendix B: the scene transfer on the class token, with the unrelated image split by its plate
+    for s in SIZES:
+        A = PA[s]; k = "swap_scene"
+        cat = np.array([p["scene"] for p in pilot[s]["scene_head"]["by_plate"]])
+        slots = pair_slots(A, k) + [("fg", A[f"{k}/f_sham"]), ("bg", A[f"{k}/b_sham"])]
+        plate_split("cls", s, cat, A[f"{k}/den"], A[f"{k}/reg/clamp/num"][0], A[f"{k}/reg_sham/clamp/num"][0], slots, A[f"{k}/b_sham"], A[f"{k}/b_don"], A[f"{k}/b_rec"])
+    for s in ("S", "B", "L"):
+        order = [val(f"photo.cls.{g}.{s}") for g in ("samephoto", "samecat", "other", "basecat", "basephoto")]
+        assert order == sorted(order, reverse=True), f"the text gives the five groups in falling order, found {order} for ViT-{s}"
+        assert 0.9 <= order[0] <= 1.1 and abs(order[-1]) <= 0.1, f"the text says the paired photograph gives the paired value and the base photograph about nothing, found {order}"
+        _, lo, hi = triple(f"photo.cls.cat.{s}")
+        assert lo < 0 < hi, "the text says a part that follows the scene category is not established on the class token"
+
+DA = {s: arrays(f"dense_{FOLDER[s]}_reg", "dense_arrays.npz") for s in SIZES}
+DJ = {s: J(f"dense_{FOLDER[s]}_reg", "dense_results.json") for s in SIZES}
+if all(DA[s] is not None and DJ[s] for s in SIZES):
+    # --- Section 4.7 and Appendix I: what the patch outputs take from the registers
+    cutouts = DJ["S"]["sets"]["test_cutouts"]
+    assert cutouts == pilot["S"]["fbx"]["fg_uid"], "the dense run and the stored run number the cutouts alike"
+    is_cat = np.array([c[0].isupper() for c in cutouts])                 # Oxford-IIIT Pet writes cat breeds with a capital
+    assert int(is_cat.sum()) == int(V["n.cats"]), "the species of a cutout is read from its name"
+    changes, kept, clean = [], [], []
+    for s in SIZES:
+        Z, D = DA[s], DJ[s]
+        for kind, tag in NAME.items():
+            den, nrm, p = Z[f"{kind}/patch_same/den"], Z[f"{kind}/patch_same/norm"], Z[f"{kind}/patch_same/paired/num"]
+            assert abs(p.sum() / den.sum() - D["used"][kind]["patch_same"]["paired"]["tf"]) < 1e-6, f"ViT-{s} {kind}: the arrays do not give the stored patch fraction"
+            t = p / den
+            put(f"dense.same.{tag}.median.{s}", f(np.median(t))); put(f"dense.same.{tag}.pos.{s}", f(100 * (t > 0).mean(), 0))
+            put(f"dense.same.{tag}.size.{s}", f(den.sum() / nrm.sum(), 2))                                  # squared distance between the two clean outputs over their squared norm
+            put(f"dense.same.{tag}.len.{s}", f(p.sum() / den.sum() * np.sqrt(den.sum() / nrm.sum()), 2))    # movement along the line, as a share of the norm of the token
+            lo, hi = 2 * D["used"][kind]["patch_same"]["paired"]["minus_unrelated_lo90"], 2 * D["used"][kind]["patch_same"]["paired"]["minus_unrelated_hi90"]
+            put(f"dense.same.{tag}.spec.{s}.v", rule(lo, hi))
+            H = D["head_readout"][kind]
+            clean.append(H["clean"]["animal"])
+            for c in ("paired", "unrelated", "mean"):
+                changes.append(abs(H[c]["animal_minus_clean"])); kept.append(H[c]["same_as_clean"])
+            put(f"dense.head.animal.zero.{tag}.{s}", f(H["zero"]["animal"], 3)); put(f"dense.head.animal.clean.{tag}.{s}", f(H["clean"]["animal"], 3))
+        # animal pairs, background patches: does an unrelated animal of the paired image's species move them further than one of the base image's species?
+        k = "swap_object"; fu, fd, fr = Z[f"{k}/f_unrelated"], Z[f"{k}/f_don"], Z[f"{k}/f_rec"]
+        assert np.all(is_cat[fd] != is_cat[fr]), "an animal pair is one cat and one dog"
+        den, u = Z[f"{k}/patch_same/den"], Z[f"{k}/patch_same/unrelated/num"]
+        like_p = (is_cat[fu] == is_cat[fd]) & (fu != fd) & (fu != fr); like_b = (is_cat[fu] == is_cat[fr]) & (fu != fd) & (fu != fr)
+        slots = pair_slots(Z, k) + [("fg", fu), ("bg", Z[f"{k}/b_unrelated"])]
+        stat = lambda w: pooled(u, den, w, like_p) - pooled(u, den, w, like_b)
+        lo, hi = interval(stat, slots, len(den))
+        put(f"dense.species.paired.{s}", f(pooled(u, den, m=like_p))); put(f"dense.species.base.{s}", f(pooled(u, den, m=like_b)))
+        put(f"dense.species.diff.{s}", f(stat(np.ones(len(den))), sign=True)); put(f"dense.species.diff.{s}.ci", ci(lo, hi, sign=True))
+        assert lo < 0 < hi, f"the text says the species of the unrelated animal makes no detectable difference, found [{lo}, {hi}] for ViT-{s}"
+        # scene pairs, patches inside the animal: the unrelated image split by its plate, as for the class token
+        k = "swap_scene"; cat = np.array([p_["scene"] for p_ in pilot[s]["scene_head"]["by_plate"]])
+        slots = pair_slots(Z, k) + [("fg", Z[f"{k}/f_unrelated"]), ("bg", Z[f"{k}/b_unrelated"])]
+        plate_split("patch", s, cat, Z[f"{k}/patch_same/den"], Z[f"{k}/patch_same/paired/num"], Z[f"{k}/patch_same/unrelated/num"], slots, Z[f"{k}/b_unrelated"], Z[f"{k}/b_don"], Z[f"{k}/b_rec"])
+        # the patch head with the registers at zero: what it calls the animal patches (rows: true background, cat, dog; columns: its answer)
+        C = sum(Z[f"{kind}/head/zero/confusion"].sum(0) for kind in NAME).astype(float)
+        put(f"dense.head.zero.asbackground.{s}", f((C[1, 0] + C[2, 0]) / C[1:].sum(), 2)); put(f"dense.head.zero.own.{s}", f((C[1, 1] + C[2, 2]) / C[1:].sum(), 2))
+    put("dense.head.maxchange", f(100 * max(changes), 2)); put("dense.head.kept.min", f(100 * min(kept), 1)); put("dense.head.clean.range", span(clean, 3))
+    three = [val(f"dense.same.{tag}.{s}") for s in ("S", "B", "L") for tag in ("animal", "scene")]
+    put("dense.same.lo", f(min(three), 2)); put("dense.same.hi", f(max(three), 2))
+    put("dense.same.animal.lo", f(min(val(f"dense.same.animal.{s}") for s in "SBL"), 2)); put("dense.same.animal.hi", f(max(val(f"dense.same.animal.{s}") for s in "SBL"), 2))
+    put("dense.same.len.range", span([val(f"dense.same.{tag}.len.{s}") for s in "SBL" for tag in ("animal", "scene")], 2))
+    put("dense.same.size.range", span([val(f"dense.same.{tag}.size.{s}") for s in SIZES for tag in ("animal", "scene")], 2))
+    put("dense.same.median.range", span([val(f"dense.same.{tag}.median.{s}") for s in "SBL" for tag in ("animal", "scene")], 2))
+    put("dense.same.pos.min", f(min(val(f"dense.same.{tag}.pos.{s}") for s in "SBL" for tag in ("animal", "scene")), 0))
+    put("compute.gpu.extra", DJ["S"]["run"]["device"].replace("NVIDIA ", ""))
+    calib = {DJ[s]["calibration"]["images"] for s in SIZES}; per = {DJ[s]["args"]["head_tokens"] for s in SIZES}
+    assert len(calib) == 1 and len(per) == 1, "the text gives one calibration set and one number of patches per training image for the patch head"
+    put("dense.calib", calib.pop()); put("dense.head.pertype", per.pop())
+    # the sentences of Section 4.7
+    assert all(V[f"dense.same.{tag}.{s}.v"] == "used" for s in "SBL" for tag in ("animal", "scene")), "the text says the patch fraction is used in the three smaller models on both kinds of pairs"
+    assert V["dense.same.animal.g.v"] == "negligible" and val("dense.same.scene.g") < 0.05, "the text says ViT-g takes almost nothing"
+    assert all(V[f"dense.cls.animal.{s}.v"] == "negligible" for s in SIZES) and all(val(f"dense.same.animal.{s}") > 10 * val(f"dense.cls.animal.{s}") for s in "SBL"), "the text says the background patches take what the class token does not"
+    above = {(s, tag): triple(f"dense.same.{tag}.spec.{s}")[1] > 0 for s in SIZES for tag in ("animal", "scene")}
+    assert [k for k, v in above.items() if v] == [("S", "animal"), ("S", "scene"), ("B", "animal"), ("B", "scene"), ("L", "scene")], f"the text names the cases in which the corrected patch fraction is above zero, found {above}"
+    assert max(changes) < 0.0025 and min(kept) > 0.999, "the text says the patch head keeps its answers unless the registers are zeroed"
+    assert all(val(f"dense.head.animal.zero.scene.{s}") < 0.15 for s in ("S", "L", "g")) and 0.7 < val("dense.head.animal.zero.scene.B") < 0.9, "the text says zeros break the patch head, least in ViT-B"
+    for s in ("S", "B", "L"):
+        order = [val(f"photo.patch.{g}.{s}") for g in ("samephoto", "samecat", "other", "basecat", "basephoto")]
+        assert 0.9 <= order[0] <= 1.1 and abs(order[-1]) <= 0.12 and order[0] > order[1] > order[3] > order[4], f"the text describes the split for the patch outputs, found {order} for ViT-{s}"
+        _, lo, hi = triple(f"photo.patch.cat.{s}")
+        assert lo < 0 < hi, "the text says a part that follows the scene category is not established on the patch outputs either"
+
+NM = {s: J(f"normalized_{FOLDER[s]}_reg", "normalized_results.json") for s in SIZES}
+if all(NM.values()):
+    # --- Section 4.4 and Appendix F: the constant share after the LayerNorm that a block reads through
+    st_, af_, tr_, tfs, who, gains = [], [], [], [], [], {}
+    for s in SIZES:
+        site = pilot[s]["stored"]["reg0"][-2]["site"]
+        for k in range(4):
+            ms = NM[s]["tokens"]["measures"][f"reg{k}"]
+            e = next(e for e in ms if e["site"] == site)
+            st_.append(e["stream"]["const"]); af_.append(e["normalized"]["const"]); tr_.append(e["trimmed"]["const"])
+            tfs.append(pilot[s]["used_extras"]["swap_scene"][f"reg{k}"]["tf"]); who.append((s, k))
+            for e2 in ms:
+                gains.setdefault((s, e2["site"]), []).append(e2["ln_weight_top"] / e2["ln_weight_all"])
+    st_, af_, tr_, tfs = np.array(st_), np.array(af_), np.array(tr_), np.array(tfs)
+    hi = st_ > 0.85
+    assert int(hi.sum()) == int(V["two.nconst"]) and f(spearmanr(st_, tfs)[0], 2) == V["two.rho"], "normalized.py and the stored runs agree on the nearly constant registers"
+    put("norm.nconst.after", int((af_ > 0.85).sum())); put("norm.nconst.trimmed", int((tr_ > 0.85).sum()))
+    assert [who[i] for i in range(len(who)) if hi[i] != (af_[i] > 0.85)] == [("L", 1)], "the text names register 1 of ViT-L as the one register that crosses 0.85 after LayerNorm"
+    put("norm.after.const.range", span(af_[hi], 3)); put("norm.after.var.range", span(af_[~hi], 3))
+    put("norm.rho.after", f(spearmanr(af_, tfs)[0], 2)); put("norm.rho.trimmed", f(spearmanr(tr_, tfs)[0], 2))
+    assert V["norm.rho.after"] == V["two.rho"], "the text says the rank correlation with the scene passed on is the same after LayerNorm as on the stream"
+    gap = (1 - af_[hi]) / (1 - st_[hi]); put("norm.gap.range", span(gap, 1))
+    assert gap.min() > 1, "the text says one minus the constant share is larger after LayerNorm for every nearly constant register"
+    sites = {s: sorted(site for (s2, site) in gains if s2 == s) for s in SIZES}
+    middle = [g for s in SIZES for g in gains[(s, sites[s][0])]]             # sites 6, 6, 12 and 20: half way through the blocks
+    late = {s: [g for site in sites[s][-2:] for g in gains[(s, site)]] for s in ("L", "g")}
+    put("norm.gain.middle", span(middle, 2)); put("norm.gain.late.L", span(late["L"], 2)); put("norm.gain.late.g", span(late["g"], 2))
+    put("norm.gain.middle.sites", ", ".join(str(sites[s][0]) for s in SIZES)); put("norm.gain.late.above", sum(g > 1 for s in late for g in late[s])); put("norm.gain.late.n", sum(len(late[s]) for s in late))
+    assert max(middle) < 1 and int(V["norm.gain.late.above"]) >= 14, "the text says the gains on the largest dimensions are below average half way through and mostly above average in the last blocks of ViT-L and ViT-g"
+
+RD = {s: J(f"reads_{FOLDER[s]}_reg", "reads_results.json") for s in SIZES}
+if all(RD.values()):
+    # --- Section 4.5: which registers the class token attends to
+    att, tfs = [], []
+    for s in SIZES:
+        Rr = RD[s]["reads"]
+        a = np.array([np.mean([e["mass"] for e in Rr[f"reg{k}"]]) for k in range(4)])
+        c = np.array([pilot[s]["stored"][f"reg{k}"][-2]["const_frac"] for k in range(4)])
+        att += list(a); tfs += [pilot[s]["used_extras"]["swap_scene"][f"reg{k}"]["tf"] for k in range(4)]
+        put(f"reads.att.const.{s}", f(a[c > 0.85].sum() / a.sum(), 2)); put(f"reads.blocks.{s}", len(Rr["reg0"]))
+        g = [e["const"] for e in Rr["registers"]]
+        put(f"reads.const85.{s}", sum(v > 0.85 for v in g)); put(f"reads.const.median.{s}", f(np.median(g), 2))
+        assert abs(a.sum() - np.mean([e["mass"] for e in Rr["registers"]])) < 1e-5, "the attention to the four registers is the sum of the four"
+        if s != "g":
+            assert c[int(np.argmax(a))] > 0.85, f"the text says the register that the class token attends to most is a nearly constant one, ViT-{s}"
+    put("reads.rho.att", f(spearmanr(att, tfs)[0], 2))
+    assert spearmanr(att, tfs)[0] < -0.4, "the text says attention and the scene passed on are negatively related across the registers"
+    put("compute.hours.extra", f(sum(float(J(f"{script}_{FOLDER[s]}_{kind}", f"{script}_results.json")["minutes"]) for s in SIZES for script, kind in (("dense", "reg"), ("dense", "noreg"), ("reads", "reg"), ("normalized", "reg"))) / 60, 1))
+
 with open(os.path.join(OUT, "numbers.tex"), "w") as fh:
     fh.write("% Written by make_numbers.py from the saved results. Do not edit by hand: run the script again.\n")
     fh.write("\\makeatletter\n")
