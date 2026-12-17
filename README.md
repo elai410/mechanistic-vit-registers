@@ -2,6 +2,10 @@
 
 *What the `[CLS]` embedding of DINOv2 takes from its registers.*
 
+**Paper:** [Vision Transformers Need Registers, But Why? (PDF, 27 pages)](paper/Vision_Transformers_Need_Registers_But_Why.pdf).
+This is the complete version of the 15-page course report and has the same results. Where this
+README names a table, a figure or a section, it means the course report.
+
 Code and results for my final project in CPSC 4710, Trustworthy Deep Learning (Yale, Fall 2026).
 Working title of the repository: Mechanistic Interpretability of Vision Transformer Registers.
 
@@ -24,7 +28,7 @@ public DINOv2 checkpoints with four registers at four sizes (ViT-S, ViT-B, ViT-L
 
 Probes, attention and zero ablation suggest that the output uses the registers. The interchange
 measurement shows that the `[CLS]` embedding takes scene context from them and almost none of the
-object, and that in ViT-g it takes neither detectably.
+object. In ViT-g the scene fraction is inconclusive.
 
 ## 1. Reproduce every number, table and figure without a GPU
 
@@ -67,14 +71,14 @@ one out. All intervals come from a seeded bootstrap, so the output is the same o
 | Table 3, size of the animal | `pilot.py --box-frac` (`cluster/controls_cell.py`) | `control_box45_*`, `control_box80_*` | `figures.py` (`main_controls`) |
 | Table 3, Figure 2c and Table 8, patch outputs | `dense.py` | `dense_*/` | `extras.py show`, `figures.py` (`main_summary`) |
 | Figure 2a, 2b and Table 7, single registers | `pilot.py`, `probes.py`, `normalized.py` | `pilot_*_reg/`, `probes_*_reg/`, `normalized_*_reg/` | `figures.py` (`main_summary`, `table_registers`), `extras.py show` |
-| Section 5.3 and Appendix C, erased animal (unread or backup copy) | `unread.py` | `unread_*/` | `paper/make_numbers.py` |
+| Section 5.3 and Appendix C, erased animal (unread or redundant copy) | `unread.py` | `unread_*/` | `paper/make_numbers.py` |
 | Table 4 and Section 5.4, edits of what `[CLS]` reads from the registers | `mechanism.py` | `mechanism_*_reg/` | `interpret.py`, `figures.py` (`main_remove_replace`) |
 | Table 4 and Section 5.4, learned gates | `gate.py` | `gate_*_reg/` | `paper/make_numbers.py` |
 | Section 5.4 and Figure 4, attention and depth | `pilot.py`, `mechanism.py` | `analysis/reads_by_depth.csv` (written by `interpret.py`) | `figures.py` (`main_depth`) |
 | Section 5.4, steering the registers through the pixels | `dream.py` | `dream_*_reg/` | `paper/make_numbers.py` |
 | Table 5, tests fixed in advance | the scripts above | the folders above | `figures.py` (`table_preset_tests`) |
 | Appendix D: shortcut head, single background tokens, single reads | `shortcut.py`, `tokens.py`, `reads.py` | folders of the same names | `interpret.py`, `extras.py show`, `paper/make_numbers.py` |
-| Figures 1 and 3, example stimuli | `examples.py` | not stored: they show photographs from the two datasets | |
+| Figures 1 and 3, example stimuli | `examples.py` | not stored as image files: they show photographs from the two datasets | |
 
 Folder names are `<script>_<size>_<reg|noreg>`, for example `pilot_L_reg`. Each holds the
 results as JSON, with the command-line arguments, the software versions, the GPU and the git
@@ -183,7 +187,8 @@ of gates on a frozen model).
 | `mechanism.py`, `unread.py`, `tokens.py`, `shortcut.py`, `gate.py`, `dream.py` | Further experiments (see section 2 and `PILOT.md`). |
 | `dense.py`, `reads.py`, `normalized.py`, `run_extra.py`, `extras.py` | The read-out on the patch outputs, single reads, the constant share after LayerNorm, and the scripts that run, check and store them. |
 | `interpret.py`, `figures.py`, `tex.py`, `paper/make_numbers.py` | The analysis: tables, figures and the numbers of the report, from the stored results. |
-| `examples.py` | Draws example stimuli. They show dataset photographs and are not stored here. |
+| `paper/Vision_Transformers_Need_Registers_But_Why.pdf` | The complete paper. |
+| `examples.py` | Draws example stimuli. They show dataset photographs, so the image files are not stored here. |
 | `test_*.py` | One test per script, on random weights. |
 | `cluster/` | Notebook cells that ran the experiments on a SLURM cluster. |
 | `runs/screened/` | The stored results of every run, the analysis tables and the figures. |
@@ -329,4 +334,4 @@ that Lappe and Giese (2025) show thus comes from the normalization and not from 
 | `gate_*_reg/gate_results.json` | The gates for penalties from 0.03 to 3 times the reference value (0.1 and 1 in ViT-L), and gates on the reads of the registers by the `[CLS]` token and all patch tokens together. |
 | `tokens_*/tokens_results.json` | Single background tokens swapped at two sites, alone and in sets of 4, 16, 64 and all, chosen at random, by norm and by the attention of the `[CLS]` token. |
 | `reads_*_reg/` | What the `[CLS]` token reads from each register in each block. |
-| `runs/screened/figures/` | `main_registers.png`, `main_patches.png` and `main_two_kinds.png`, the figures of the long draft. Figure 2 of the report (`main_summary.png`) shows their main content. |
+| `runs/screened/figures/` | `main_registers.png`, `main_patches.png` and `main_two_kinds.png`, figures of the complete paper. Figure 2 of the report (`main_summary.png`) shows their main content. |
